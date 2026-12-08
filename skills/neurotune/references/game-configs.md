@@ -38,6 +38,14 @@ Obtain sharing consent covering config contents before reading them into the mod
 4. **Choose build-supported values.** Inspect existing keys, comments and in-game options. Select a small change from confirmed ranges and the user's hardware/features. Check actual DLSS/FSR/XeSS/frame-generation support instead of inferring it from vendor alone. Generated frames are not equivalent to rendered FPS or lower input latency. Test worker count only with real topology/build evidence and repeated captures; never use a universal logical-threads-minus-one, P-cores-minus-one or all-cores rule. An uncapped/high FPS limit is not automatically best for frame pacing, latency, power or thermal stability.
 5. **Review the minimal diff.** Preserve unrelated keys, account/input data, section/object structure, comments, quoting, BOM and line endings. CoD `@` suffixes belong to identifiers; Source/Source 2 uses KeyValues rather than INI; Tarkov .ini may be JSON. Missing keys, unknown enums, duplicate assignments, binary/UTF-16 files or ambiguous precedence mean stop and clarify, not inject a guessed override. Show old → proposed value, hardware/workload rationale, uncertainty, quality cost, restart/game-relaunch needs and measurement criteria.
 
+## Measure fairly and respect the anti-cheat
+
+Each entry also has `benchmark` (a repeatable scenario for before/after captures), `antiCheat` (name, whether it runs a kernel driver, and notes) and `cloudSync` (whether a server or cloud copy can overwrite a local edit). Use them in the plan:
+
+- Capture before and after on the entry's `benchmark` scenario, same build, settings, resolution and duration, several runs ([measurements.md](measurements.md)). An online match is not a repeatable scenario: say so when it is the only option.
+- Never propose anything the anti-cheat forbids or that weakens it: no injection or overlays it rejects, no edits while the game runs, no delaying or disabling its driver or service, no Secure Boot, TPM or virtualization changes it requires. With a kernel driver, any change to that driver's device, interrupts or service is Critical.
+- When `cloudSync` says a copy can overwrite the file, warn before the edit and check the value again after the next launch: a reverted edit is a finding, not something to force.
+
 ## Proposal and apply
 
 Save the assessment and a `game-file` proposal using [assessment.md](assessment.md), with exact inventory/frame citations. Keep config-path/hash observations separate from validated report facts: there is no config-evidence importer, so never invent `<reportId>:config.*` fact IDs. Catalogue URLs are references, not hardware evidence. Describe the change as the minimal reviewed diff (old → new value per key), not a whole-file rewrite.
