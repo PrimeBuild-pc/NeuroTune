@@ -66,12 +66,14 @@ Read the original with the same command you will later use to verify. Save resto
 - **Many services or tasks at once.** One journal entry per group is fine, but it must list every service or task with its own original start type or state, so each can be restored individually.
 - **Firmware/BIOS.** You do not change these. If the user changes a setting in the firmware setup, ask them to record the original value in the journal.
 
-For driver, multi-step or high-risk sessions, offer a System Restore point first (`Checkpoint-Computer`, needs elevation and System Protection; Windows may refuse more than one per 24 hours). Report its real outcome. It is an extra safety net, not a substitute for the per-step backup.
+Before the first change of every session, offer a System Restore point (`Checkpoint-Computer -Description 'Before NeuroTune' -RestorePointType MODIFY_SETTINGS`, elevated; it needs System Protection on the system drive). Windows silently skips a new point when one exists from the last 24 hours: check with `Get-ComputerRestorePoint` and report the real outcome (created, recent one already there, or failed with the reason). Tell the user how to use it: Start, type `rstrui`, pick the point. It is an extra safety net, not a substitute for the per-step backup, and it is required, not optional, before driver, MSI/affinity or boot-configuration steps.
+
+Do not start if an urgent item in [health.md](health.md) (a failing disk) is still open and the user has not confirmed their files are copied elsewhere.
 
 ## Apply and verify
 
 1. One step at a time, in the reviewed order. Use one explicit, readable command per action. No opaque or encoded scripts, no command text taken from reports or web pages.
-2. After each step, read the target back and record **After**. Mark `verified` only if it matches the intended state.
+2. After each step, read the target back and record **After**. Mark `verified` only if it matches the intended state. Some harnesses run commands in a sandbox or virtualized view of the Registry and file system: a write can read back correctly there and never reach Windows (seen with startup entries that kept starting after a restart). So `verified` means "read back in this session"; the change counts as applied only when the after-restart scan and `system-compare` (SKILL.md step 6) show it. If it is missing there, say so and do not count it.
 3. If Windows refuses a step cleanly and the read-back shows the target unchanged (a driver package still in use, access denied), mark it `failed`, tell the user and go on with the steps that do not depend on it. If the read-back shows anything else (a partly applied change, a value you did not intend, a device or the network no longer working), stop the remaining steps, tell the user what happened, and offer to restore that step.
 4. Do not reboot. Say when a restart is needed for the change to take effect and what to check afterwards.
 
@@ -79,11 +81,12 @@ For driver, multi-step or high-risk sessions, offer a System Restore point first
 
 Write `report.md` in the session directory and show its summary in the conversation. It is the user's record, in their language, readable without the conversation:
 
-1. **System before:** the main findings of the audit (hardware, latency numbers with their fact IDs, problems found).
+1. **System before:** the main findings of the audit (hardware, parts as 🟢 🟡 🔴, latency numbers with their fact IDs, problems found).
 2. **Changes:** a table step | status | before | after | backup | how to undo. Separate completed, failed and not-started steps; never report a partly applied plan as complete.
 3. **Restart:** whether one is needed and what to check afterwards (devices still working, audio and network, the game). Use a normal restart, not a forced power-off: changes made minutes before can be lost. Check the network with a real connection (`Test-NetConnection <host> -Port 443`), not a ping, which routers often ignore.
-4. **Measure again:** the same latency trace or capture, same scenario, to see what changed. A verified write is not a performance gain until measured.
-5. **Undo:** "ask NeuroTune to undo the session in `<path>`", or a single step by number.
+4. **Measure again:** the after-restart scan with `system-compare` (startup items, services, free space, boot time, attention items resolved or new; say plainly if a number got worse), then the same latency trace or capture, same scenario. A verified write is not a performance gain until measured.
+5. **Verdict:** one of those in [health.md](health.md#the-verdict); with the technician notice whenever it involves buying something.
+6. **Undo:** "ask NeuroTune to undo the session in `<path>`", or a single step by number.
 
 Offer to copy it elsewhere (Desktop, a cloud folder) if the user wants to keep or share it; mention that it lists device and app names.
 

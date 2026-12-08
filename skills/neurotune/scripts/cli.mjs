@@ -2,7 +2,7 @@
 import { parseArgs } from 'node:util';
 import { collectInventory, measureLatency, scanSystem } from './collect.mjs';
 import { importLatencyMon } from './latency.mjs';
-import { MAX_SCAN_BYTES, systemFindings } from './system.mjs';
+import { MAX_SCAN_BYTES, compareSystemFindings, systemFindings } from './system.mjs';
 import { evidence } from './evidence.mjs';
 import { analyzeFrames, compareFrames } from './frames.mjs';
 import { analyzeCapFrameX } from './capframex.mjs';
@@ -23,6 +23,7 @@ const commands = {
   collect: { out: {} },
   'scan-system': { out: {} },
   'system-findings': { input: {} },
+  'system-compare': { before: {}, after: {} },
   'measure-latency': { seconds: {}, out: {} },
   latencymon: { input: {}, out: {} },
   'apps-services': { input: {}, out: {} },
@@ -32,8 +33,14 @@ const commands = {
   compare: { baseline: { multiple: true }, candidate: { multiple: true } },
   'plan-check': { input: {}, evidence: { multiple: true } }
 };
+async function readScan(file) {
+  const bytes = await readBytes(file, MAX_SCAN_BYTES);
+  let raw;
+  try { raw = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes).replace(/^﻿/u, '')); } catch { throw new InputError('Scan must be UTF-8 JSON.'); }
+  return systemFindings(raw, bytes);
+}
 const help = {
-  name: 'neurotune', version: '0.3.0-beta.2', schemaVersion: 1,
+  name: 'neurotune', version: '0.4.0-beta.1', schemaVersion: 1,
   usage: [
     'neurotune doctor',
     'neurotune goals',
@@ -44,6 +51,7 @@ const help = {
     'neurotune collect --out <new inventory.json>',
     'neurotune scan-system --out <new scan.json>',
     'neurotune system-findings --input <scan.json>',
+    'neurotune system-compare --before <scan.json> --after <later scan.json>',
     'neurotune measure-latency --seconds <5-300> --out <new latency.json>   (administrator)',
     'neurotune latencymon --input <saved LatencyMon report.txt> --out <new latency.json>',
     'neurotune apps-services --input <native-snapshot.json> --out <new apps-services.json>',
@@ -107,10 +115,9 @@ try {
     } else if (command === 'scan-system') {
       data = await scanSystem(values.out);
     } else if (command === 'system-findings') {
-      const bytes = await readBytes(values.input, MAX_SCAN_BYTES);
-      let raw;
-      try { raw = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes).replace(/^﻿/u, '')); } catch { throw new InputError('Scan must be UTF-8 JSON.'); }
-      data = systemFindings(raw, bytes);
+      data = await readScan(values.input);
+    } else if (command === 'system-compare') {
+      data = compareSystemFindings(await readScan(values.before), await readScan(values.after));
     } else if (command === 'measure-latency') {
       requireInput(/^\d{1,3}$/u.test(values.seconds), 'Seconds must be a whole number from 5 to 300.');
       data = await measureLatency(values.out, Number(values.seconds));

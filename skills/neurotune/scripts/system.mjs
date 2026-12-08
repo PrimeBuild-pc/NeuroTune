@@ -6,6 +6,8 @@ export const MAX_SCAN_BYTES = 32 * 1024 * 1024;
 const SVCHOST_SPLIT_DEFAULT = 3670016, INPUT_QUEUE_DEFAULT = 100;
 const NETWORK_REVIEW = /^(?:\*EEE|EEE|AdvancedEEE|EEELinkAdvertisement|\*?GreenEthernet|EnableGreenEthernet|PowerSavingMode|\*InterruptModeration|ITR|\*FlowControl|ULPMode|\*SelectiveSuspend|EnablePME|\*WakeOnMagicPacket|\*WakeOnPattern|S5WakeOnLan|ReduceSpeedOnPowerDown|GigaLite|AutoPowerSaveModeEnabled)$/iu;
 
+// "Cleaner", "booster" and driver-updater suites: they stay resident and some are flagged as potentially unwanted programs.
+const OPTIMIZER = /ccleaner|advanced systemcare|iobit|driver booster|driver easy|driverpack|restoro|fortect|reimage|segurazo|bytefence|web companion|onesafe|pc accelerate|wise care|auslogics|glary utilities|avg tuneup|avast cleanup|systweak|pc helpsoft/iu;
 const list = value => (Array.isArray(value) ? value : value && typeof value === 'object' ? [value] : []);
 // Task names and startup locations embed the user's account SID; the summary goes to a remote model, so it never carries one.
 const str = (value, max = 256) => (value === null || value === undefined ? null : String(value).replace(/S-1-5-21(?:-\d+)+/gu, 'S-1-5-21-<user>').slice(0, max));
@@ -126,9 +128,73 @@ export function systemFindings(raw, bytes, now = Date.now()) {
   }
   const supportedGames = catalogue.filter(game => matches.has(game.id)).map(game => game.id);
 
+  // Health, stability and security: each flag lands in `attention`, ordered so data at risk comes first.
+  const attention = [];
+  const raise = (id, severity, detail = null) => attention.push({ id, severity, detail });
+  const health = raw.health ?? {};
+  const disks = list(health.disks).map(d => {
+    const flags = [], wear = num(d.wear);
+    if (d.health && d.health !== 'Healthy') flags.push('disk_not_healthy');
+    if (wear !== null && wear >= 90) flags.push('ssd_wear_90_percent'); else if (wear !== null && wear >= 70) flags.push('ssd_wear_70_percent');
+    if ((num(d.readErrorsUncorrected) ?? 0) > 0) flags.push('uncorrected_read_errors');
+    if ((num(d.temperatureMax) ?? 0) >= 80) flags.push('disk_reached_80c');
+    if (d.system && d.media === 'HDD') flags.push('windows_on_hdd');
+    if (d.system && /^(?:SD|MMC)$/iu.test(d.bus ?? '')) flags.push('windows_on_emmc');
+    for (const f of flags) raise(f, /not_healthy|wear_90|read_errors/u.test(f) ? 'urgent' : /hdd|emmc/u.test(f) ? 'high' : 'medium', str(d.name, 128));
+    return { name: str(d.name, 128), media: str(d.media, 16), bus: str(d.bus, 16), system: d.system === true, health: str(d.health, 32),
+      wearPercent: wear, wearReported: d.countersRead === true ? wear !== null : null, powerOnHours: num(d.powerOnHours), temperatureMaxC: num(d.temperatureMax), flags };
+  });
+  const volumes = list(health.volumes).map(v => ({ letter: str(v.letter, 2), system: v.system === true, sizeGB: num(v.sizeGB), freeGB: num(v.freeGB),
+    freePercent: num(v.sizeGB) ? Math.round(num(v.freeGB) / v.sizeGB * 100) : null }));
+  for (const v of volumes.filter(v => v.freePercent !== null)) {
+    if (v.freePercent < 10) raise(v.system ? 'system_drive_almost_full' : 'drive_almost_full', v.system ? 'high' : 'medium', v.letter);
+    else if (v.system && v.freePercent < 20) raise('system_drive_low_space', 'medium', v.letter);
+  }
+  if (list(health.memoryTypes).some(t => /^LPDDR/iu.test(t))) memory.notes.push('lpddr_memory_is_soldered');
+  const b = health.battery;
+  const batteryPercent = b && num(b.designMWh) > 0 && num(b.fullChargeMWh) > 0 ? Math.round(b.fullChargeMWh / b.designMWh * 100) : null;
+  if (batteryPercent !== null && batteryPercent < 60) raise('battery_below_60_percent', 'medium'); else if (batteryPercent !== null && batteryPercent < 80) raise('battery_below_80_percent', 'info');
+
+  const rel = raw.reliability ?? null;
+  const RELIABILITY = { fileSystemErrors: ['file_system_errors', 'urgent'], wheaFatal: ['fatal_hardware_errors', 'high'], bugChecks: ['bug_checks', 'medium'],
+    unexpectedShutdowns: ['unexpected_shutdowns', 'medium'], firmwareThrottling: ['cpu_throttled_by_firmware', 'medium'], updateFailures: ['update_install_failures', 'medium'] };
+  const days = num(rel?.days) ?? 30;
+  if (rel) for (const [key, [id, severity]] of Object.entries(RELIABILITY)) if ((num(rel[key]) ?? 0) > 0) raise(id, severity, `${rel[key]} in ${days} days`);
+  // Disk events name a disk number: errors on a disk that is not connected now (USB stick, virtual disk) are information, not data at risk here.
+  const byDisk = (key, id, severity) => Object.entries(rel?.[key] && typeof rel[key] === 'object' ? rel[key] : {}).map(([n, count]) => {
+    const disk = list(health.disks).find(d => String(d.number) === n);
+    if ((num(count) ?? 0) > 0) raise(disk ? id : `${id}_disconnected_disk`, disk ? severity : 'info', `${disk ? str(disk.name, 128) : `disk ${str(n, 8)}`}: ${count} in ${days} days`);
+    return { disk: disk ? str(disk.name, 128) : null, number: str(n, 8), count: num(count) };
+  });
+  const diskEvents = rel ? { errors: byDisk('diskErrorsByDisk', 'disk_errors_logged', 'urgent'), retries: byDisk('diskRetriesByDisk', 'disk_retried_reads', 'medium') } : null;
+
+  const sec = raw.security ?? null;
+  const antivirus = sec && Array.isArray(sec.antivirus) ? sec.antivirus.map(a => ({ name: str(a.name, 128), enabled: a.enabled === true, upToDate: a.upToDate === true })) : null;
+  if (antivirus) {
+    const on = antivirus.filter(a => a.enabled);
+    if (on.length >= 2) raise('two_antivirus_active', 'high', on.map(a => a.name).join(', '));
+    if (on.length === 0) raise('no_antivirus_active', 'high');
+    if (on.some(a => !a.upToDate)) raise('antivirus_out_of_date', 'medium');
+  }
+  if (sec?.pendingReboot) raise('restart_pending', 'medium');
+  const uptimeDays = daysSince(hardware.os?.lastBoot, now);
+  if (uptimeDays !== null && uptimeDays >= 7) raise('no_restart_in_7_days', 'medium', `${uptimeDays} days`);
+  // Windows 10 consumer support and its extended security updates have both ended.
+  if (num(Number(hardware.os?.build)) && Number(hardware.os.build) < 22000) raise('windows_10_end_of_support', 'high');
+  if (sec?.partOfDomain || sec?.mdmEnrolled) raise('managed_pc', 'info', sec.partOfDomain ? 'domain' : 'mdm');
+  const optimizerSuites = list(apps.desktop).map(a => str(a.name, 128)).filter(n => OPTIMIZER.test(n ?? ''));
+  if (optimizerSuites.length) raise('optimizer_suites_installed', 'medium', optimizerSuites.join(', '));
+  const SEVERITY = ['urgent', 'high', 'medium', 'info'];
+  attention.sort((x, y) => SEVERITY.indexOf(x.severity) - SEVERITY.indexOf(y.severity));
+  const boot = raw.boot ? { recent: list(raw.boot.recent).map(r => ({ date: str(r.date, 40), mainPathSeconds: num(r.mainPathSeconds), totalSeconds: num(r.totalSeconds) })),
+    degradedBy: list(raw.boot.degradedBy).map(d => ({ name: str(d.name, 128), times: num(d.times), avgSeconds: num(d.avgSeconds) })) } : null;
+
   return {
     schemaVersion: 1, kind: 'system-findings', scanSha256: sha256(bytes), scannedAt: str(raw.generatedAtUtc, 40), isAdmin: raw.isAdmin === true,
     unavailableSections: Object.keys(raw.unavailable ?? {}),
+    attention,
+    health: { disks, volumes, battery: b ? { healthPercent: batteryPercent, cycles: num(b.cycles) } : null, uptimeDays },
+    reliability: rel ? { ...Object.fromEntries(['days', ...Object.keys(RELIABILITY), 'wheaCorrected'].map(k => [k, num(rel[k])])), diskEvents } : null, boot, security: sec ? { antivirus, partOfDomain: sec.partOfDomain === true, mdmEnrolled: sec.mdmEnrolled === true, pendingReboot: sec.pendingReboot === true } : null,
     hardware: { os: hardware.os ?? null, cpus: list(hardware.cpus), gpus: list(hardware.gpus), memory, board: hardware.board ?? null,
       bios: { ...(hardware.bios ?? {}), ageDays: daysSince(hardware.bios?.date, now) }, disks: list(hardware.disks) },
     devices: { total: devices.length, present: present.length,
@@ -151,6 +217,7 @@ export function systemFindings(raw, bytes, now = Date.now()) {
       enabledThirdParty: cap(tasksEnabled.filter(t => !t.microsoft).map(t => ({ path: str(t.path, 200), name: str(t.name, 128), author: author(t.author) })), 60) },
     startup: { enabled: cap(startup.filter(s => s.enabled).map(s => ({ name: str(s.name, 128), location: str(s.location, 128) })), 40), disabled: startup.filter(s => !s.enabled).length },
     apps: { desktop: cap(list(apps.desktop).map(a => ({ name: str(a.name, 128), publisher: str(a.publisher, 96), installDate: str(a.installDate, 16), sizeMB: num(a.sizeMB) })), 150),
+      optimizerSuites,
       store: cap(list(apps.store).filter(a => !a.nonRemovable && !/^Microsoft\.(?:VCLibs|NET|UI\.Xaml|Services|DesktopAppInstaller|WindowsStore|StorePurchaseApp|SecHealthUI)/iu.test(a.name ?? '')).map(a => str(a.name, 128)), 100) },
     updates: { lastInstalled: str(updates.lastInstalled, 16), lastSecurity: str(updates.lastSecurity, 16), daysSinceSecurity: securityAge,
       serviceStartMode: str(updates.serviceStartMode, 16), pausedUntil: str(updates.pausedUntil, 40), flags: updateFlags },
@@ -167,4 +234,25 @@ export function systemFindings(raw, bytes, now = Date.now()) {
       'thirdPartyActive is chosen by install path, not publisher: vendor services installed under C:\\Windows are missing from it, and microsoftActive (Defender, Edge, Office, Gaming Services) is never a cleanup list.',
       'Rated memory speed from WMI is often the JEDEC speed, not the kit XMP/EXPO rating.', 'Sections listed in unavailableSections were not collected (often: needs administrator rights).']
   };
+}
+
+/** Descriptive before/after of two scans of the same PC (for example before the plan and after the restart). Not a performance measurement. */
+export function compareSystemFindings(before, after) {
+  const metrics = f => ({ startupEnabled: f.startup.enabled.count, thirdPartyServicesActive: f.services.thirdPartyActive.count,
+    thirdPartyTasksEnabled: f.scheduledTasks.enabledThirdParty.count, devicesWithProblems: f.devices.withProblems.count, msiCapableButOff: f.interrupts.msiCapableButOff.count,
+    riskyTweaks: f.riskyTweaks.length, systemDriveFreeGB: f.health.volumes.find(v => v.system)?.freeGB ?? null,
+    latestBootSeconds: f.boot?.recent[0]?.totalSeconds ?? null, attentionItems: f.attention.length });
+  const b = metrics(before), a = metrics(after);
+  const ids = f => new Set(f.attention.map(x => x.id));
+  const bi = ids(before), ai = ids(after);
+  const notes = [];
+  if (!(Date.parse(after.scannedAt ?? '') > Date.parse(before.scannedAt ?? ''))) notes.push('after_scan_is_not_newer_than_before_scan');
+  if (before.isAdmin !== after.isAdmin) notes.push('elevation_differs_admin_only_sections_not_comparable');
+  return { schemaVersion: 1, kind: 'system-comparison',
+    before: { scanSha256: before.scanSha256, scannedAt: before.scannedAt }, after: { scanSha256: after.scanSha256, scannedAt: after.scannedAt },
+    metrics: Object.fromEntries(Object.keys(b).map(k => [k, { before: b[k], after: a[k], change: b[k] === null || a[k] === null ? null : Math.round((a[k] - b[k]) * 10) / 10 }])),
+    attentionResolved: [...bi].filter(x => !ai.has(x)), attentionNew: [...ai].filter(x => !bi.has(x)), notes,
+    limitations: ['Counts and settings read from Windows, not measured performance: re-measure latency or frame times for that.',
+      'latestBootSeconds is the most recent boot Windows recorded (administrator scans only); one boot is noisy.',
+      'A change that is missing here after a restart did not reach Windows, whatever the apply step read back at the time.'] };
 }
