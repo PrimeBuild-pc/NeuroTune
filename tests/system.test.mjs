@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { systemFindings } from '../skills/neurotune/scripts/system.mjs';
+import { compareSystemFindings, systemFindings } from '../skills/neurotune/scripts/system.mjs';
 
 const cli = fileURLToPath(new URL('../skills/neurotune/scripts/cli.mjs', import.meta.url));
 const NOW = Date.parse('2026-11-03T12:00:00Z');
@@ -57,7 +57,14 @@ export function scan() {
       advanced: [{ name: 'Energy Efficient Ethernet', value: 'Enabled', keyword: '*EEE' }, { name: 'Jumbo Packet', value: 'Disabled', keyword: '*JumboPacket' }] }],
     audio: [{ name: 'Speakers', status: 'OK', present: true, direction: 'output' }, { name: 'Monitor audio', status: 'OK', present: true, direction: 'output' },
       { name: 'Mic', status: 'OK', present: true, direction: 'input' }, { name: 'Old headset', status: 'Unknown', present: true, direction: 'output' }],
-    games: [{ store: 'epic', name: 'Fortnite' }]
+    games: [{ store: 'epic', name: 'Fortnite' }],
+    health: { disks: [{ number: '0', name: 'Old HDD', media: 'HDD', bus: 'SATA', system: true, health: 'Healthy', countersRead: true, wear: null, powerOnHours: 31000, temperatureMax: 45, readErrorsUncorrected: 0 },
+        { number: '1', name: 'Game SSD', media: 'SSD', bus: 'NVMe', system: false, health: 'Warning', countersRead: true, wear: 92, powerOnHours: 9000, temperatureMax: 70, readErrorsUncorrected: 0 }],
+      volumes: [{ letter: 'C', sizeGB: 200, freeGB: 12, system: true }, { letter: 'D', sizeGB: 1000, freeGB: 600, system: false }],
+      memoryTypes: ['LPDDR5'], battery: { designMWh: 50000, fullChargeMWh: 35000, cycles: 300 } },
+    reliability: { days: 30, unexpectedShutdowns: 0, bugChecks: 2, firmwareThrottling: 0, wheaFatal: 0, wheaCorrected: 5, fileSystemErrors: 0, updateFailures: 0, diskErrorsByDisk: { 2: 2700 }, diskRetriesByDisk: { 1: 3 } },
+    boot: { recent: [{ date: '2026-11-03T09:00:00Z', mainPathSeconds: 40, totalSeconds: 95 }], degradedBy: [{ name: 'Vendor Suite', times: 3, avgSeconds: 4.2 }] },
+    security: { antivirus: [{ name: 'Microsoft Defender Antivirus', enabled: true, upToDate: true }, { name: 'Trial AV', enabled: true, upToDate: false }], partOfDomain: false, mdmEnrolled: false, pendingReboot: true }
   };
 }
 
@@ -96,6 +103,42 @@ test('system findings flag what to review and keep defaults quiet', () => {
   assert.ok(JSON.stringify(f).length < JSON.stringify(raw).length * 2);
 });
 
+test('system findings put data at risk first and read health, stability and security', () => {
+  const raw = scan();
+  raw.apps.desktop.push({ name: 'CCleaner', publisher: 'Piriform' });
+  const f = systemFindings(raw, Buffer.from(JSON.stringify(raw)), NOW);
+  assert.deepEqual(f.attention.map(a => a.id), ['disk_not_healthy', 'ssd_wear_90_percent', 'windows_on_hdd', 'system_drive_almost_full', 'two_antivirus_active',
+    'bug_checks', 'disk_retried_reads', 'antivirus_out_of_date', 'restart_pending', 'optimizer_suites_installed', 'battery_below_80_percent', 'disk_errors_logged_disconnected_disk']);
+  assert.deepEqual(f.reliability.diskEvents.retries, [{ disk: 'Game SSD', number: '1', count: 3 }]);
+  assert.equal(f.health.battery.healthPercent, 70);
+  assert.ok(f.hardware.memory.notes.includes('lpddr_memory_is_soldered'));
+  assert.equal(f.health.volumes[0].freePercent, 6);
+  assert.deepEqual(f.apps.optimizerSuites, ['CCleaner']);
+  assert.equal(f.boot.degradedBy[0].name, 'Vendor Suite');
+  // Corrected hardware errors alone are normal: counted, never flagged.
+  assert.equal(f.reliability.wheaCorrected, 5);
+  const win10 = { ...scan(), hardware: { ...scan().hardware, os: { build: '19045', lastBoot: '2026-10-01T00:00:00Z' } }, security: { partOfDomain: true } };
+  const ids = systemFindings(win10, Buffer.from('{}'), NOW).attention.map(a => a.id);
+  assert.ok(ids.includes('windows_10_end_of_support') && ids.includes('no_restart_in_7_days') && ids.includes('managed_pc'));
+});
+
+test('system compare describes what changed between two scans', () => {
+  const before = scan(), after = scan();
+  after.generatedAtUtc = '2026-11-04T10:00:00Z';
+  after.startup[0].enabled = false;
+  after.health.volumes[0].freeGB = 50;
+  after.security.antivirus.pop(); after.security.pendingReboot = false;
+  after.boot.recent[0].totalSeconds = 60;
+  const c = compareSystemFindings(systemFindings(before, Buffer.from('a'), NOW), systemFindings(after, Buffer.from('b'), NOW));
+  assert.equal(c.kind, 'system-comparison');
+  assert.deepEqual(c.metrics.startupEnabled, { before: 1, after: 0, change: -1 });
+  assert.deepEqual(c.metrics.latestBootSeconds, { before: 95, after: 60, change: -35 });
+  assert.deepEqual(c.attentionResolved.sort(), ['antivirus_out_of_date', 'restart_pending', 'system_drive_almost_full', 'two_antivirus_active']);
+  assert.deepEqual(c.attentionNew, []);
+  assert.deepEqual(c.notes, []);
+  assert.deepEqual(compareSystemFindings(systemFindings(after, Buffer.from('b'), NOW), systemFindings(before, Buffer.from('a'), NOW)).notes, ['after_scan_is_not_newer_than_before_scan']);
+});
+
 test('system findings prefer a full game title over the shared short name', () => {
   const titles = [
     ['Call of Duty: Modern Warfare 4', 'cod-mw4'],
@@ -127,6 +170,6 @@ test('system-findings CLI reads a scan file and returns findings only', async ()
     assert.equal(result.status, 0, result.stdout);
     assert.equal(JSON.parse(result.stdout).data.kind, 'system-findings');
     const help = JSON.parse(spawnSync(process.execPath, [cli, 'help'], { encoding: 'utf8' }).stdout).data.usage.join('\n');
-    for (const command of ['scan-system', 'system-findings', 'measure-latency', 'latencymon']) assert.match(help, new RegExp(command));
+    for (const command of ['scan-system', 'system-findings', 'system-compare', 'measure-latency', 'latencymon']) assert.match(help, new RegExp(command));
   } finally { await rm(dir, { recursive: true, force: true }); }
 });

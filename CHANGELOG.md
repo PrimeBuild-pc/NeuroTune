@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+Ideas adapted from the "computer-lento" Windows check-up skill by Manuel Garcia Perez (no code copied verbatim).
+
+### Added
+
+- `scan-system` now reads hardware health: disk health, SSD wear, power-on hours, uncorrected read errors and maximum temperature (reliability counters need administrator rights), free space per drive, soldered LPDDR memory and battery wear.
+- 30 days of stability events: unexpected shutdowns, blue screens, firmware CPU throttling, fatal and corrected WHEA errors, file-system errors, failed update installs, and disk errors and retried reads per disk, so errors from a USB stick or virtual disk are not blamed on the Windows disk.
+- Antivirus products (two active, none active, out of date), pending restart, domain/MDM management, boot time and what slowed recent boots (administrator), installed "cleaner"/"booster" suites.
+- `system-findings` returns an `attention` list ordered by severity; urgent items (data at risk) stop the session until the user has copied their files.
+- `system-compare --before --after`: descriptive before/after of two scans.
+- `references/health.md`: parts as a traffic light, stability and heat clues, boot time, processes that look guilty but are not, startup items never to turn off, the upgrade verdict and the technician notice before any purchase.
+
+### Changed
+
+- A restore point is offered before the first change of every session and required before driver, MSI/affinity and boot-configuration steps; its real outcome is checked.
+- A change counts as applied only when the after-restart scan shows it: some harnesses sandbox writes that read back correctly in the session.
+- The audit explains numbers in plain words and never touches the user's own files, Downloads, Recycle Bin or cloud folders; purchase advice always carries the technician notice; managed PCs get analysis only.
+
 ## 0.3.0-beta.2 — 2026-11-13
 
 Fixes from the VM Apply trial of the 0.3.0 categories and from a release-readiness review ([docs/review/fable-2026-11-13.md](docs/review/fable-2026-11-13.md)).

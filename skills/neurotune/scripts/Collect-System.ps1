@@ -1,9 +1,9 @@
 # NeuroTune: read-only full system scan for a Windows 11 gaming PC. It changes nothing.
 # Launched by `cli.mjs scan-system`, which summarizes the result with `system-findings`.
-# Sections that need administrator rights (driver store, BCD) are reported as unavailable when not elevated.
+# Sections that need administrator rights (driver store, BCD, boot timing, disk reliability counters) are reported as unavailable when not elevated.
 param([Parameter(Mandatory = $true)][string]$OutputPath)
 $ErrorActionPreference = 'Stop'
-$scan = [ordered]@{ schemaVersion = 1; kind = 'system-scan'; scannerVersion = '1'; generatedAtUtc = (Get-Date).ToUniversalTime().ToString('o')
+$scan = [ordered]@{ schemaVersion = 1; kind = 'system-scan'; scannerVersion = '2'; generatedAtUtc = (Get-Date).ToUniversalTime().ToString('o')
   isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
   unavailable = [ordered]@{} }
 function Clip($value, [int]$max = 256) { if ($null -eq $value) { return $null }; $s = ([string]$value).Trim(); if ($s.Length -gt $max) { $s.Substring(0, $max) } else { $s } }
@@ -176,6 +176,80 @@ Section 'network' {
 Section 'audio' {
   ,@(Get-PnpDevice -Class AudioEndpoint -ErrorAction SilentlyContinue | ForEach-Object { [ordered]@{ id = Clip $_.InstanceId 400; name = Clip $_.FriendlyName; status = [string]$_.Status; present = [bool]$_.Present
     direction = if ($_.InstanceId -match '\{0\.0\.1\.') { 'input' } elseif ($_.InstanceId -match '\{0\.0\.0\.') { 'output' } else { $null } } })
+}
+
+Section 'health' {
+  $lpddr = @{ 27 = 'LPDDR'; 28 = 'LPDDR2'; 29 = 'LPDDR3'; 30 = 'LPDDR4'; 35 = 'LPDDR5' }
+  $systemDisk = $null
+  try { $systemDisk = [string](Get-Partition -DriveLetter $env:SystemDrive.TrimEnd(':') -ErrorAction Stop).DiskNumber } catch {}
+  $battery = $null
+  if (@(Get-CimInstance Win32_Battery -ErrorAction SilentlyContinue).Count) {
+    $battery = [ordered]@{ designMWh = $null; fullChargeMWh = $null; cycles = $null }
+    try { $battery.designMWh = [double]@(Get-CimInstance -Namespace root\wmi -ClassName BatteryStaticData -ErrorAction Stop)[0].DesignedCapacity
+      $battery.fullChargeMWh = [double]@(Get-CimInstance -Namespace root\wmi -ClassName BatteryFullChargedCapacity -ErrorAction Stop)[0].FullChargedCapacity } catch {}
+    try { $battery.cycles = @(Get-CimInstance -Namespace root\wmi -ClassName BatteryCycleCount -ErrorAction Stop)[0].CycleCount } catch {}
+  }
+  [ordered]@{
+    disks = @(Get-PhysicalDisk | ForEach-Object {
+      $r = $null; if ($scan.isAdmin) { try { $r = $_ | Get-StorageReliabilityCounter -ErrorAction Stop } catch {} }
+      # Some disks report only part of the counters: without power-on hours a 0% wear is not a reading.
+      $known = $r -and ($null -ne $r.PowerOnHours -or $r.Wear -gt 0)
+      [ordered]@{ number = [string]$_.DeviceId; name = Clip $_.FriendlyName 128; media = [string]$_.MediaType; bus = [string]$_.BusType; system = ([string]$_.DeviceId -eq $systemDisk)
+        health = [string]$_.HealthStatus; operational = Clip (@($_.OperationalStatus) -join ',') 64; countersRead = [bool]$r
+        wear = if ($known) { $r.Wear } else { $null }; powerOnHours = if ($r) { $r.PowerOnHours } else { $null }
+        temperatureMax = if ($r) { $r.TemperatureMax } else { $null }; readErrorsUncorrected = if ($r) { $r.ReadErrorsUncorrected } else { $null } } })
+    volumes = @(Get-Volume | Where-Object { $_.DriveType -eq 'Fixed' -and $_.DriveLetter -and $_.Size -gt 0 } | ForEach-Object {
+      [ordered]@{ letter = [string]$_.DriveLetter; sizeGB = [math]::Round($_.Size / 1GB, 1); freeGB = [math]::Round($_.SizeRemaining / 1GB, 1); system = ("$($_.DriveLetter):" -eq $env:SystemDrive) } })
+    # LPDDR is always soldered; slot names such as DIMM0 appear on soldered memory too.
+    memoryTypes = @(Get-CimInstance Win32_PhysicalMemory | ForEach-Object { $lpddr[[int]$_.SMBIOSMemoryType] } | Where-Object { $_ } | Select-Object -Unique)
+    battery = $battery
+  }
+}
+
+Section 'reliability' {
+  # One query, then match provider and ID here: an unknown provider name in the filter makes Get-WinEvent fail.
+  $map = @{ 'Microsoft-Windows-Kernel-Power|41' = 'unexpectedShutdowns'; 'Microsoft-Windows-WER-SystemErrorReporting|1001' = 'bugChecks'
+    'Microsoft-Windows-Kernel-Processor-Power|37' = 'firmwareThrottling'; 'Microsoft-Windows-WHEA-Logger|1' = 'wheaFatal'; 'Microsoft-Windows-WHEA-Logger|18' = 'wheaFatal'
+    'Microsoft-Windows-WHEA-Logger|17' = 'wheaCorrected'; 'Microsoft-Windows-WHEA-Logger|19' = 'wheaCorrected'; 'Microsoft-Windows-WHEA-Logger|47' = 'wheaCorrected'
+    'disk|7' = 'diskErrorsByDisk'; 'disk|51' = 'diskErrorsByDisk'; 'disk|52' = 'diskErrorsByDisk'; 'disk|153' = 'diskRetriesByDisk'
+    'Ntfs|55' = 'fileSystemErrors'; 'Microsoft-Windows-Ntfs|55' = 'fileSystemErrors'; 'Microsoft-Windows-WindowsUpdateClient|20' = 'updateFailures' }
+  $counts = [ordered]@{ days = 30; unexpectedShutdowns = 0; bugChecks = 0; firmwareThrottling = 0; wheaFatal = 0; wheaCorrected = 0; fileSystemErrors = 0; updateFailures = 0
+    diskErrorsByDisk = [ordered]@{}; diskRetriesByDisk = [ordered]@{} }
+  $events = @()
+  try { $events = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 1, 7, 17, 18, 19, 20, 37, 41, 47, 51, 52, 55, 153, 1001; StartTime = (Get-Date).AddDays(-30) } -MaxEvents 5000 -ErrorAction Stop) }
+  catch { if ($_.FullyQualifiedErrorId -notlike 'NoMatchingEventsFound*') { throw } }
+  foreach ($e in $events) { $key = $map["$($e.ProviderName)|$($e.Id)"]
+    if ($key -like '*ByDisk') {
+      # Keyed by disk number (\Device\HarddiskN): errors from a USB stick or virtual disk must not be blamed on the Windows disk.
+      $n = if ("$($e.Properties[0].Value)" -match 'Harddisk(\d+)') { $Matches[1] } else { '?' }
+      $counts[$key][$n] = 1 + [int]$counts[$key][$n]
+    } elseif ($key) { $counts[$key]++ } }
+  $counts
+}
+
+Section 'boot' {
+  if (-not $scan.isAdmin) { throw 'needs administrator rights (Diagnostics-Performance log)' }
+  $log = 'Microsoft-Windows-Diagnostics-Performance/Operational'
+  function EventData($e) { $d = @{}; foreach ($n in ([xml]$e.ToXml()).Event.EventData.Data) { $d[$n.Name] = $n.'#text' }; $d }
+  function Events([hashtable]$filter, [int]$max) { try { @(Get-WinEvent -FilterHashtable $filter -MaxEvents $max -ErrorAction Stop) } catch { if ($_.FullyQualifiedErrorId -notlike 'NoMatchingEventsFound*') { throw }; @() } }
+  [ordered]@{
+    # totalSeconds = until Windows finished loading after sign-in; mainPathSeconds = until the desktop appeared.
+    recent = @(Events @{ LogName = $log; Id = 100 } 5 | ForEach-Object { $d = EventData $_
+      [ordered]@{ date = $_.TimeCreated.ToUniversalTime().ToString('o'); mainPathSeconds = [math]::Round([double]$d['MainPathBootTime'] / 1000); totalSeconds = [math]::Round([double]$d['BootTime'] / 1000) } })
+    degradedBy = @(Events @{ LogName = $log; Id = 101, 102, 103, 106, 109; StartTime = (Get-Date).AddDays(-60) } 500 | ForEach-Object { $d = EventData $_
+      [pscustomobject]@{ name = Clip $(if ($d['FriendlyName']) { $d['FriendlyName'] } else { $d['Name'] }) 128; ms = [double]$d['DegradationTime'] } } |
+      Group-Object name | ForEach-Object { [ordered]@{ name = $_.Name; times = $_.Count; avgSeconds = [math]::Round(($_.Group | Measure-Object ms -Average).Average / 1000, 1) } } |
+      Sort-Object { $_.avgSeconds } -Descending | Select-Object -First 10)
+  }
+}
+
+Section 'security' {
+  $antivirus = $null
+  try { $antivirus = @(Get-CimInstance -Namespace root\SecurityCenter2 -ClassName AntiVirusProduct -ErrorAction Stop | ForEach-Object { $h = '{0:X6}' -f [int]$_.productState
+    [ordered]@{ name = Clip $_.displayName 128; enabled = ($h.Substring(2, 2) -in '10', '11'); upToDate = ($h.Substring(4, 2) -eq '00') } }) } catch {}
+  [ordered]@{ antivirus = $antivirus; partOfDomain = [bool](Get-CimInstance Win32_ComputerSystem).PartOfDomain
+    mdmEnrolled = [bool](@(Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Enrollments' -ErrorAction SilentlyContinue | Where-Object { (RegValue $_.PSPath 'ProviderID') -eq 'MS DM Server' }).Count)
+    pendingReboot = ((Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired') -or (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending')) }
 }
 
 Section 'games' {
