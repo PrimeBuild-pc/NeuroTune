@@ -1,7 +1,0 @@
-artifacts/
-node_modules/
-.git/
-graphify-out/
-*.tgz
-*.csv
-*.etl
