@@ -3,7 +3,7 @@
 # Sections that need administrator rights (driver store, BCD, boot timing, disk reliability counters) are reported as unavailable when not elevated.
 param([Parameter(Mandatory = $true)][string]$OutputPath)
 $ErrorActionPreference = 'Stop'
-$scan = [ordered]@{ schemaVersion = 1; kind = 'system-scan'; scannerVersion = '2'; generatedAtUtc = (Get-Date).ToUniversalTime().ToString('o')
+$scan = [ordered]@{ schemaVersion = 1; kind = 'system-scan'; scannerVersion = '3'; generatedAtUtc = (Get-Date).ToUniversalTime().ToString('o')
   isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
   unavailable = [ordered]@{} }
 function Clip($value, [int]$max = 256) { if ($null -eq $value) { return $null }; $s = ([string]$value).Trim(); if ($s.Length -gt $max) { $s.Substring(0, $max) } else { $s } }
@@ -250,6 +250,18 @@ Section 'security' {
   [ordered]@{ antivirus = $antivirus; partOfDomain = [bool](Get-CimInstance Win32_ComputerSystem).PartOfDomain
     mdmEnrolled = [bool](@(Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Enrollments' -ErrorAction SilentlyContinue | Where-Object { (RegValue $_.PSPath 'ProviderID') -eq 'MS DM Server' }).Count)
     pendingReboot = ((Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired') -or (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending')) }
+}
+
+Section 'firmware' {
+  $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
+  $secureBoot = $null; try { $secureBoot = [bool](Confirm-SecureBootUEFI -ErrorAction Stop) } catch {}
+  $keys = 'DEVPKEY_PciDevice_CurrentLinkSpeed', 'DEVPKEY_PciDevice_CurrentLinkWidth', 'DEVPKEY_PciDevice_MaxLinkSpeed', 'DEVPKEY_PciDevice_MaxLinkWidth'
+  [ordered]@{ cpuManufacturer = Clip $cpu.Manufacturer 32; virtualizationFirmwareEnabled = $cpu.VirtualizationFirmwareEnabled; secureBoot = $secureBoot
+    firmwareType = Clip $env:firmware_type 16
+    # Link speed is the PCIe generation (3 = Gen3). GPUs lower it at idle; width (lanes) should not change.
+    pcieLinks = @(Get-PnpDevice -PresentOnly -Class Display, SCSIAdapter, HDC -ErrorAction SilentlyContinue | Where-Object { $_.InstanceId -like 'PCI\*' } | ForEach-Object {
+      $p = @{}; Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName $keys -ErrorAction SilentlyContinue | ForEach-Object { $p[$_.KeyName -replace 'DEVPKEY_PciDevice_', ''] = $_.Data }
+      if ($p.Count) { [ordered]@{ name = Clip $_.FriendlyName; class = [string]$_.Class; gen = $p['CurrentLinkSpeed']; width = $p['CurrentLinkWidth']; maxGen = $p['MaxLinkSpeed']; maxWidth = $p['MaxLinkWidth'] } } }) }
 }
 
 Section 'games' {

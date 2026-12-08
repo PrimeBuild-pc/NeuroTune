@@ -184,6 +184,13 @@ export function systemFindings(raw, bytes, now = Date.now()) {
   if (sec?.partOfDomain || sec?.mdmEnrolled) raise('managed_pc', 'info', sec.partOfDomain ? 'domain' : 'mdm');
   const optimizerSuites = list(apps.desktop).map(a => str(a.name, 128)).filter(n => OPTIMIZER.test(n ?? ''));
   if (optimizerSuites.length) raise('optimizer_suites_installed', 'medium', optimizerSuites.join(', '));
+  const fw = raw.firmware ?? null;
+  const pcieLinks = list(fw?.pcieLinks).map(l => ({ name: str(l.name, 128), class: str(l.class, 32), gen: num(l.gen), width: num(l.width), maxGen: num(l.maxGen), maxWidth: num(l.maxWidth) }));
+  for (const l of pcieLinks) {
+    if (l.width !== null && l.maxWidth !== null && l.width < l.maxWidth) raise('pcie_lanes_below_max', l.class === 'Display' ? 'medium' : 'info', `${l.name}: x${l.width} of x${l.maxWidth}`);
+    else if (l.gen !== null && l.maxGen !== null && l.gen < l.maxGen) raise('pcie_gen_below_max', 'info', `${l.name}: Gen${l.gen} of Gen${l.maxGen} (GPUs lower it at idle: check under load)`);
+  }
+  if (/^legacy$/iu.test(fw?.firmwareType ?? '')) raise('legacy_bios_boot', 'medium', 'Resizable BAR needs UEFI boot without CSM');
   const SEVERITY = ['urgent', 'high', 'medium', 'info'];
   attention.sort((x, y) => SEVERITY.indexOf(x.severity) - SEVERITY.indexOf(y.severity));
   const boot = raw.boot ? { recent: list(raw.boot.recent).map(r => ({ date: str(r.date, 40), mainPathSeconds: num(r.mainPathSeconds), totalSeconds: num(r.totalSeconds) })),
@@ -194,6 +201,8 @@ export function systemFindings(raw, bytes, now = Date.now()) {
     unavailableSections: Object.keys(raw.unavailable ?? {}),
     attention,
     health: { disks, volumes, battery: b ? { healthPercent: batteryPercent, cycles: num(b.cycles) } : null, uptimeDays },
+    firmware: fw ? { cpuManufacturer: str(fw.cpuManufacturer, 32), firmwareType: str(fw.firmwareType, 16), secureBoot: typeof fw.secureBoot === 'boolean' ? fw.secureBoot : null,
+      virtualizationFirmwareEnabled: typeof fw.virtualizationFirmwareEnabled === 'boolean' ? fw.virtualizationFirmwareEnabled : null, pcieLinks } : null,
     reliability: rel ? { ...Object.fromEntries(['days', ...Object.keys(RELIABILITY), 'wheaCorrected'].map(k => [k, num(rel[k])])), diskEvents } : null, boot, security: sec ? { antivirus, partOfDomain: sec.partOfDomain === true, mdmEnrolled: sec.mdmEnrolled === true, pendingReboot: sec.pendingReboot === true } : null,
     hardware: { os: hardware.os ?? null, cpus: list(hardware.cpus), gpus: list(hardware.gpus), memory, board: hardware.board ?? null,
       bios: { ...(hardware.bios ?? {}), ageDays: daysSince(hardware.bios?.date, now) }, disks: list(hardware.disks) },

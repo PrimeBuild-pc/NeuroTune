@@ -122,6 +122,16 @@ test('system findings put data at risk first and read health, stability and secu
   assert.ok(ids.includes('windows_10_end_of_support') && ids.includes('no_restart_in_7_days') && ids.includes('managed_pc'));
 });
 
+test('system findings read firmware mode and PCIe links without overclaiming', () => {
+  const raw = { ...scan(), health: undefined, reliability: undefined, security: undefined, boot: undefined,
+    firmware: { cpuManufacturer: 'AuthenticAMD', firmwareType: 'Legacy', secureBoot: null, virtualizationFirmwareEnabled: true,
+      pcieLinks: [{ name: 'Synthetic GPU', class: 'Display', gen: 4, width: 8, maxGen: 4, maxWidth: 16 }, { name: 'NVMe', class: 'SCSIAdapter', gen: 3, width: 4, maxGen: 4, maxWidth: 4 }] } };
+  const f = systemFindings(raw, Buffer.from('{}'), NOW);
+  assert.deepEqual(f.attention.map(a => `${a.id}:${a.severity}`), ['pcie_lanes_below_max:medium', 'legacy_bios_boot:medium', 'pcie_gen_below_max:info']);
+  assert.equal(f.firmware.secureBoot, null);
+  assert.equal(f.firmware.pcieLinks[0].maxWidth, 16);
+});
+
 test('system compare describes what changed between two scans', () => {
   const before = scan(), after = scan();
   after.generatedAtUtc = '2026-11-04T10:00:00Z';
