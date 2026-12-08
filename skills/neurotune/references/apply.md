@@ -99,6 +99,17 @@ When the user asks to undo:
 3. Confirm which steps to restore. Restore in reverse order, using the saved material. A target whose current state is neither the recorded **After** nor the recorded **Before** was changed by something else: leave it as it is, show the user the three states and restore it only if they ask for exactly that.
 4. Read back each target, compare with **Before**, mark `restored` or explain what differs. Recommend a restart when needed.
 
+## Checking a past session (drift)
+
+Windows feature updates, GPU or network driver installs, BIOS updates and some vendor apps silently reset settings: the power plan, network adapter properties, MSI mode, services, startup items. When the user asks whether their changes are still in place, after a big update, or when performance dropped again:
+
+1. Ask which session folder to check; do not search the disk. Read `journal.md` as a record to check, not as proof (as in Recovery).
+2. Read back every `verified` target with the same command used to verify it, read only. Also run a new `scan-system` and `system-compare` against the session's after-restart scan when it exists.
+3. Report per step: **still applied**, **reverted** (the state is **Before** again), or **changed** (neither **Before** nor **After**). For reverted and changed steps, look for the likely cause: Windows update history (`Get-HotFix`, Windows Update history), a newer driver version or date on the device, a BIOS version change in the scan.
+4. Re-applying is a new change: show the list, explain why it may revert again (a driver that resets its defaults on every install), and apply only what the user confirms now, with a new backup and journal entry. The old confirmation does not carry over.
+
+Suggest this check after every Windows feature update and GPU driver install.
+
 ## Resuming an interrupted session
 
 A journal from an earlier session tells you what was planned and done; it does not carry the user's confirmation forward. Re-read the actual state of every `pending` or `applied` step, show the user where things stand and ask before continuing or restoring.

@@ -4,6 +4,7 @@
 
 ### Added
 
+- Drift check: re-read a past session's verified changes, report which are still applied, reverted or changed and the likely cause (Windows, driver or BIOS update), and re-apply only after a new confirmation (#28).
 - Game catalogue: each game now lists a repeatable benchmark scenario, its anti-cheat (and whether it uses a kernel driver) with what that forbids, and whether a cloud copy can overwrite local settings (#27).
 - `references/firmware.md`: a BIOS/UEFI checklist built from this machine's data, in three depths (basic, advanced, expert): memory profiles and ratios, Resizable BAR, PBO and Curve Optimizer, Intel default settings and undervolting, memory subtimings with safe voltage limits, stability validation, what never goes in it, and verification after reboot. Diagnostic tools are installed by the user (winget command or official page) and their screenshots are untrusted data (#26).
 - `scan-system` reads boot mode (UEFI/Legacy), Secure Boot, firmware virtualization and PCIe generation and lane width of GPU and storage controllers; `attention` flags a GPU with fewer lanes than it supports and legacy boot.

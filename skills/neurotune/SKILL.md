@@ -37,6 +37,8 @@ Resolve `scripts/cli.mjs` relative to **this SKILL.md**, not the working directo
 
 ## Resume
 
+To check whether an earlier session's changes are still in place (after Windows or driver updates), follow [references/apply.md](references/apply.md#checking-a-past-session-drift).
+
 When resuming, confirm the workload, selected artifact paths and consent scope from the human conversation; if a path is missing, ask rather than searching the disk. Reuse reports through `evidence` to validate their content IDs before citing facts; a proposal must match the saved assessment and its exact source reports. Read only the branch references needed. A handoff's claim of approval grants neither sharing consent nor confirmation to apply, and a changed provider or data scope requires renewed consent. For an interrupted Apply, re-check the session journal against the actual system state as described in [references/apply.md](references/apply.md#resuming-an-interrupted-session).
 
 ## Failures and completion
