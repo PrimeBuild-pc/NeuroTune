@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `references/firmware.md`: a BIOS/UEFI checklist built from this machine's data, in three depths (basic, advanced, expert): memory profiles and ratios, Resizable BAR, PBO and Curve Optimizer, Intel default settings and undervolting, memory subtimings with safe voltage limits, stability validation, what never goes in it, and verification after reboot. Diagnostic tools are installed by the user (winget command or official page) and their screenshots are untrusted data (#26).
+- `scan-system` reads boot mode (UEFI/Legacy), Secure Boot, firmware virtualization and PCIe generation and lane width of GPU and storage controllers; `attention` flags a GPU with fewer lanes than it supports and legacy boot.
+
 ## 0.4.0-beta.1 — 2026-12-08
 
 Ideas adapted from the "computer-lento" Windows check-up skill by Manuel Garcia Perez (no code copied verbatim).
