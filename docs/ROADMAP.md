@@ -18,7 +18,7 @@ Windows 11 only; macOS/Linux development and qualification are out of scope. Exi
 - Fact IDs and non-executable advisory plan validation.
 - Unit/CLI/installer tests, package checks, explicit live collector smoke test.
 
-Gate: local tests, clean copied-skill execution from another working directory, archive install smoke test, accurate limitations and no system writes. Exact results belong in [HANDOFF.md](HANDOFF.md).
+Gate: local tests, clean copied-skill execution from another working directory, archive install smoke test, accurate limitations and no system writes. Exact results belong in the maintainer's local handoff notes.
 
 ## M1 — Harness evaluation and installation acceptance (in progress)
 
@@ -37,7 +37,7 @@ Gate: documented model/harness matrix and repeated evaluation results. Static sk
 
 ## M2 — Apply and recovery qualification (procedure trialled in the VM)
 
-Done: [references/apply.md](../skills/neurotune/references/apply.md) — disclosure before confirmation, confirmed scope only, session directory and journal, per-category backup material (Registry, services, settings, scheduled tasks, startup items, config files, apps, drivers, devices, MSI/affinity, network adapter settings, BCD leftovers, VBS/HVCI), one command per action, read-back verification, `report.md`, no automatic reboot, recovery and resume. VM trial (2026-11-04): backup → apply → restart → restore for every category, plus interrupted apply, changed state before restore, denied elevation and failed backup ([HANDOFF.md](HANDOFF.md)).
+Done: [references/apply.md](../skills/neurotune/references/apply.md) — disclosure before confirmation, confirmed scope only, session directory and journal, per-category backup material (Registry, services, settings, scheduled tasks, startup items, config files, apps, drivers, devices, MSI/affinity, network adapter settings, BCD leftovers, VBS/HVCI), one command per action, read-back verification, `report.md`, no automatic reboot, recovery and resume. VM trial (2026-11-04): backup → apply → restart → restore for every category, plus interrupted apply, changed state before restore, denied elevation and failed backup.
 
 Open:
 

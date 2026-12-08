@@ -18,3 +18,9 @@ graphify-out/
 # Local tool scratch state, not project content.
 .scratch/
 .playwright-mcp/
+# Local development notes and plans: kept on disk, never published.
+plans/
+docs/HANDOFF.md
+docs/review/
+.graphifyignore
+_fonti/

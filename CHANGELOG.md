@@ -21,7 +21,7 @@ Ideas adapted from the "computer-lento" Windows check-up skill by Manuel Garcia 
 
 ## 0.3.0-beta.2 — 2026-11-13
 
-Fixes from the VM Apply trial of the 0.3.0 categories and from a release-readiness review ([docs/review/fable-2026-11-13.md](docs/review/fable-2026-11-13.md)).
+Fixes from the VM Apply trial of the 0.3.0 categories and from a release-readiness review (maintainer review of 2026-11-13).
 
 ### Fixed
 
