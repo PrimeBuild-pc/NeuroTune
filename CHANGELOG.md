@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0-beta.1 — 2026-12-08
 
 Ideas adapted from the "computer-lento" Windows check-up skill by Manuel Garcia Perez (no code copied verbatim).
 
