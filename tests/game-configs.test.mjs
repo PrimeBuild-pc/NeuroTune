@@ -25,7 +25,8 @@ test('all thirteen games have bounded discovery metadata, never preset values or
   assert.equal(result.presetsProvided, false);
   assert.equal(JSON.stringify(result).length < 32 * 1024, true);
   for (const game of result.games) {
-    assert.deepEqual(Object.keys(game).sort(), ['id', 'title', 'editPolicy', 'locations', 'keyHints', 'caveats', 'sources'].sort());
+    assert.deepEqual(Object.keys(game).sort(), ['id', 'title', 'editPolicy', 'locations', 'keyHints', 'caveats', 'antiCheat', 'benchmark', 'cloudSync', 'sources'].sort());
+    assert.ok(game.antiCheat.name && typeof game.antiCheat.kernel === 'boolean' && game.benchmark.length > 10 && game.cloudSync.length > 0);
     assert.ok(game.locations.length > 0 && game.locations.length <= 3);
     assert.ok(game.caveats.length > 0 && game.sources.length > 0);
     assert.equal(new Set(game.keyHints).size, game.keyHints.length);
