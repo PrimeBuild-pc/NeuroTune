@@ -47,6 +47,14 @@ Open:
 
 Gate: per-category VM results with journals and before/after state kept outside Git. M1 investigation results do not qualify Apply.
 
+## M3 — Android phones (instructions written, unqualified)
+
+Done: [references/mobile.md](../skills/neurotune/references/mobile.md), [ADR 0003](decisions/0003-android-target-over-adb.md).
+
+Open: running the three phone eval cases; device trials with before/after package lists and restore; a read-only `scan-android` collector and importer if trials show it is needed.
+
+Gate: per-vendor trial results kept outside Git. Until then the feature is beta.
+
 ## Parallel work rules
 
 Contract changes require an agreed fixture first. Do not parallelize edits to `cli.mjs`, shared artifact schemas or `SKILL.md` without a single integrator. Each work unit returns tests, limitations and an updated handoff, not only code.

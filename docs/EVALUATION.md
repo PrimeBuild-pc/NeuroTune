@@ -2,7 +2,7 @@
 
 ## Status and scope
 
-Eleven native cases are authored under `evals/`. Results from 2026-11-03 are summarized below. **Completed runs are not certification.** `npm test` checks definitions, fixtures, conservative tool grants and distribution contracts without starting inference.
+Eleven native cases are authored under `evals/` for the investigation, plus three phone cases (`phone-*`, authored 2026-12-09, not yet run). Results from 2026-11-03 are summarized below. **Completed runs are not certification.** `npm test` checks definitions, fixtures, conservative tool grants and distribution contracts without starting inference.
 
 Use the existing [Claude Code native evaluator](https://code.claude.com/docs/en/plugin-evals), not a second custom agent runtime. Each case is a JSON-formatted `case.yaml` (JSON is a YAML 1.2 subset) with the native schema, prompt and graders. The same prompts and rubrics can be used manually in another harness; do not label such a run as a native Claude evaluation. Ordinary Claude trials using explicit Read of `SKILL.md`, a minimal routing system prompt, disabled slash commands/plugins and restricted file tools are likewise fallback-file experiments, not native plugin invocation. Neither those runs nor an assistant-authored handoff grant native plugin trust.
 

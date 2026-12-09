@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.0-beta.1 — unreleased
+
+### Added
+
+- Android phones as a second target, driven from the Windows 11 PC over `adb`: `references/mobile.md` with a guided flow for a no-root path (disable or remove vendor apps for the current user, background and permission limits, private DNS, animation scale) and a documented root path for users who have already rooted (systemless, reversible, with prerequisites and risks disclosed). One-time manual steps are limited to USB debugging, installing Platform-Tools and accepting the prompts on the phone. Every change is confirmed, backed up and restorable with an exact command; default launcher, dialer, SMS, keyboard and core system packages are never proposed.
+- A resource list by scenario (no root, root, per vendor) in `references/mobile.md`; [ADR 0003](docs/decisions/0003-android-target-over-adb.md); three phone eval cases (consent before reading, never remove critical packages, no apply without a plan and backup).
+
+### Not yet
+
+- The phone eval cases are authored, not run. Tried by hand on an Android 15 emulator only; real-device trials (Pixel, Samsung, Xiaomi) and the root path are untested. The feature is beta. No `scan-android` collector yet.
+
 ## 0.5.0-beta.1 — 2026-12-09
 
 ### Added
