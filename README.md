@@ -15,12 +15,12 @@
   <img alt="mode" src="https://img.shields.io/badge/changes-confirmed%20%2B%20backed%20up-yellow">
   <img alt="node" src="https://img.shields.io/badge/node-%3E%3D22-brightgreen">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-blue">
-  <img alt="platform" src="https://img.shields.io/badge/platform-Windows%2011-0078D6">
+  <img alt="host platform" src="https://img.shields.io/badge/host-Windows%2011-0078D6">
 </p>
 
 ---
 
-NeuroTune is an [Agent Skill](https://www.anthropic.com/news/agent-skills) for Windows gaming stutter and performance investigations. It runs inside your existing AI coding harness (Claude Code, Pi, OpenCode, Codex, or anything that can load a skill and run local commands) instead of being its own app. The harness supplies the model, the conversation and the permissions; NeuroTune supplies a small, deterministic local CLI for inventory, frame-time analysis and evidence-linked tuning plans.
+NeuroTune is an [Agent Skill](https://www.anthropic.com/news/agent-skills) for Windows gaming stutter and performance investigations, with Android phones as a second investigation target in beta. The harness runs on Windows 11 for both targets. NeuroTune runs inside your existing AI coding harness (Claude Code, Pi, OpenCode, Codex, or anything that can load a skill and run local commands) instead of being its own app. The harness supplies the model, the conversation and the permissions; NeuroTune supplies a small, deterministic local CLI for inventory, frame-time analysis and evidence-linked tuning plans.
 
 **Nothing changes until you confirm.** NeuroTune investigates, cites evidence for every claim and shows a plan with risks and how far each step can be undone. You approve all, pick steps or say no. For each confirmed step the agent first saves the original state in a local session folder, then applies it with your harness's own tools, checks the result and tells you how to undo it. The bundled CLI itself never writes to the system.
 
@@ -78,6 +78,7 @@ Measured on 2026-11-03 on version 0.2.0-beta.1 (before the full-analysis workflo
 ## What it does
 
 - Local Windows inventory with a separate collect-then-share step.
+- Beta Android phone investigations from a Windows 11 host over ADB. See [target compatibility](docs/COMPATIBILITY.md#host-and-investigation-targets) for what has and hasn’t been tested.
 - PresentMon-compatible CSV and single-run CapFrameX JSON analysis: average present cadence, frame-time percentiles, stutter counts.
 - Before/after comparisons with workload, duration, stream-identity and duplicate-source checks.
 - Objective presets and short guided question batches — no predefined tweak bundles.
@@ -92,6 +93,8 @@ Measured on 2026-11-03 on version 0.2.0-beta.1 (before the full-analysis workflo
 - A self-contained Agent Skills directory, Pi package and Claude Code plugin manifest, plus a JSON CLI any tool-capable harness can call directly.
 
 ## Not implemented
+
+Android is not a host platform, and there is no bundled Android inventory collector. Testing is limited to the emulator and Pixel checks described in [target compatibility](docs/COMPATIBILITY.md#host-and-investigation-targets); Samsung, Xiaomi and the root path have not been tested.
 
 General ETW/WPA analysis beyond DPC/ISR timing, tool acquisition/installation, vendor driver installation, firmware/BIOS changes, MCP transport, security remediation, automatic reboots or diagnosis outside a harness. Imported comparisons are descriptive, not proof an optimization worked. Backups are what the agent saved: Registry values, service start types, settings and config files restore exactly; removed apps and drivers may not come back with their data. Apply/recovery for the first categories (Registry, services, settings, startup, game configs) was run by two models, in a VM and on one real PC. The 0.3.0 categories (devices, MSI/affinity, network adapter settings, boot configuration, Memory Integrity, driver packages, Store apps) and the failure paths (denied elevation, failed backup, interrupted apply, state changed before restore) were run in a disposable VM by hand following `apply.md`, not yet by a model reading the skill — see [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
