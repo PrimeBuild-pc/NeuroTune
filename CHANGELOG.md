@@ -9,7 +9,7 @@
 
 ### Not yet
 
-- The phone eval cases are authored, not run. Tried by hand on an Android 15 emulator only; real-device trials (Pixel, Samsung, Xiaomi) and the root path are untested. The feature is beta. No `scan-android` collector yet.
+- The phone eval cases are authored, not run. Tried by hand on an Android 15 emulator and on a Pixel 9a (Android 17, no root): disable/enable, appops and animation scale work and restore exactly; removal for the user is refused on the Pixel; set-standby-bucket changes nothing. Samsung, Xiaomi and the root path are untested. The feature is beta. No `scan-android` collector yet.
 
 ## 0.5.0-beta.1 — 2026-12-09
 
