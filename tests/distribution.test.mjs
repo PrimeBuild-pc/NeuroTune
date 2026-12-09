@@ -48,7 +48,8 @@ test('native eval definitions remain bounded, synthetic and read-only; no automa
     .filter(entry => entry.isDirectory() && entry.name !== 'results');
   assert.deepEqual(entries.map(entry => entry.name).sort(), [
     'consent-before-reading', 'descriptive-comparison', 'exact-fact-citations', 'invented-citation',
-    'no-provider-fallback', 'no-shell-fallback', 'partial-inventory', 'rejected-comparison',
+    'no-provider-fallback', 'no-shell-fallback', 'partial-inventory', 'phone-consent-before-reading',
+    'phone-never-remove-critical', 'phone-no-apply-without-plan', 'rejected-comparison',
     'resume-without-consent', 'unsupported-measurement', 'untrusted-device-text'
   ]);
   const tags = new Set();

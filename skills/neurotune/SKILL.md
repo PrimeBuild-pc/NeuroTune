@@ -1,10 +1,10 @@
 ---
 name: neurotune
-description: Load this skill before answering whenever the user mentions NeuroTune or wants a Windows gaming PC optimized, cleaned up or troubleshot. Investigates and triages Windows 11 gaming PC performance end to end - hardware/driver inventory, background app and service cleanup, startup items, interrupt/latency symptoms, PresentMon/CapFrameX frame-time analysis and per-game config tuning - with evidence-linked, consent-gated findings and a reviewable plan. Use for "optimize my PC for gaming", "why is my PC slow/stuttering", "clean up bloatware/unused programs", "speed up my gaming PC", stutter/FPS investigations, debloat or cleanup requests, competitive-vs-quality tuning, or before/after capture comparisons. Changes are applied only after the user confirms them, with the original state saved first so each step can be undone where Windows allows.
+description: Load this skill before answering whenever the user mentions NeuroTune or wants a Windows gaming PC optimized, cleaned up or troubleshot. Investigates and triages Windows 11 gaming PC performance end to end - hardware/driver inventory, background app and service cleanup, startup items, interrupt/latency symptoms, PresentMon/CapFrameX frame-time analysis and per-game config tuning - with evidence-linked, consent-gated findings and a reviewable plan. Use for "optimize my PC for gaming", "why is my PC slow/stuttering", "clean up bloatware/unused programs", "speed up my gaming PC", stutter/FPS investigations, debloat or cleanup requests, competitive-vs-quality tuning, or before/after capture comparisons. Also guides Android phone debloat and privacy over ADB, without or with root (references/mobile.md). Changes are applied only after the user confirms them, with the original state saved first so each step can be undone where the system allows.
 license: MIT
 compatibility: Requires Node.js 22 or newer and a harness with file and command tools. Live inventory requires Windows 11 and Windows PowerShell 5.1; offline frame analysis is portable.
 metadata:
-  version: 0.5.0-beta.1
+  version: 0.6.0-beta.1
 ---
 
 # NeuroTune
@@ -23,6 +23,10 @@ Resolve `scripts/cli.mjs` relative to **this SKILL.md**, not the working directo
 4. **Ask, then build the plan.** Ask what only the user knows, in short interactive batches: which apps and devices they use, which startup apps and audio devices to keep, whether to optimize game config files. Then offer presets built from this machine's findings, following [references/assessment.md](references/assessment.md#presets-and-quick-edits): **Conservative**, **Balanced**, **Maximum**. Show the chosen preset as one numbered list grouped by area, with risk, restart need and how far each item can be undone. The user approves it as is or edits it quickly by number ("remove 4 and 9", "add 12"). Security protections such as VBS/Memory Integrity are never inside a preset: offer them separately, with the measured cost, only if the user wants maximum performance. Validate the final list with `assess` and `proposal-check`. Firmware settings are a separate checklist the user applies in the BIOS, built from this machine's data and screenshots of tools the user installs: [references/firmware.md](references/firmware.md).
 5. **Apply and report.** Read [references/apply.md](references/apply.md) and follow it exactly: session folder and journal, original state saved before each change, one explicit command per action through the harness's own tools, read-back verification. Finish with the report it describes, saved as `report.md` in the session folder, and tell the user to restart when needed. Never reboot yourself.
 6. **After the restart.** If the user returns with problems, read the journal and report, check the current state, and offer to restore everything, restore single steps, or fix a specific issue. Run `scan-system` again with a new `--out` (same elevation as before) and `system-compare --before <first scan> --after <new scan>`: a change missing there did not reach Windows, whatever its read-back said at the time. Suggest re-running the measurement (latency trace, capture) to show the performance effect, and close with the verdict in [references/health.md](references/health.md#the-verdict).
+
+## Android phones
+
+If the user wants a phone cleaned up, made more private or faster, read [references/mobile.md](references/mobile.md) instead of steps 2 and 4 above; steps 1, 3, 5 and 6 and the hard limits apply unchanged. The PC is only the `adb` host. Start with the no-root path; offer the root path only to a user whose phone is already rooted.
 
 ## Hard limits
 

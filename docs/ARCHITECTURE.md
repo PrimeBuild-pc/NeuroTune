@@ -74,7 +74,7 @@ NeuroTune Skill is the successor to an earlier standalone desktop app (abandoned
 
 ## Windows 11 and harness-owned interaction
 
-Windows 11 is the only current product target. macOS/Linux support and remote cross-OS execution are out of scope; retain existing pure-code portability and defensive checks without expanding or deleting historical acceptance evidence.
+Windows 11 is the only current host platform; the investigated device is a Windows PC or, over `adb`, an Android phone ([ADR 0003](decisions/0003-android-target-over-adb.md)). macOS/Linux support and remote cross-OS execution are out of scope; retain existing pure-code portability and defensive checks without expanding or deleting historical acceptance evidence.
 
 ### Default harness permissions
 
