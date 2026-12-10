@@ -80,6 +80,7 @@ test('system findings flag what to review and keep defaults quiet', () => {
   assert.deepEqual(f.drivers.oldUnusedPackages.items.map(p => p.inf), ['oem1.inf']);
   assert.deepEqual(f.drivers.oldThirdPartyDrivers.items.map(d => d.name), ['Ethernet']);
   assert.deepEqual(f.interrupts.msiCapableButOff.items.map(i => i.name), ['Ethernet']);
+  assert.ok(f.limitations.some(note => note.includes('msiCapableButOff') && note.includes('lineBased') && note.includes('active interrupt mode')));
   assert.deepEqual(f.interrupts.affinityOverrides.items.map(i => i.name), ['Synthetic GPU']);
   const mouse = f.inputChains.find(c => c.kind === 'Mouse');
   assert.equal(mouse.device, 'Gaming mouse'); assert.equal(mouse.hubsBetween, 2); assert.equal(mouse.controller, 'USB Controller A');
@@ -101,6 +102,26 @@ test('system findings flag what to review and keep defaults quiet', () => {
   assert.deepEqual(f.audio.outputsActive, ['Speakers', 'Monitor audio']); assert.equal(f.audio.inactive, 1);
   assert.deepEqual(f.games.supportedConfigCatalogue, ['fortnite']);
   assert.ok(JSON.stringify(f).length < JSON.stringify(raw).length * 2);
+});
+
+test('system findings bound scan settings and discard unknown keys and invalid types', () => {
+  const raw = scan();
+  const large = 'x'.repeat(10_000);
+  raw.hardware.os = { caption: large, version: { toString: large }, build: '26200', lastBoot: '2026-11-02T12:00:00Z', unknown: large };
+  raw.hardware.board = { manufacturer: 'S-1-5-21-111-222-333-1001', product: large, unknown: large };
+  raw.gaming = { activePowerPlan: large, powerPlans: [{ name: large }, ...Array(25).fill(large)],
+    gameMode: 1, gameDvr: '0', hvciRunning: false, mouseAcceleration: '1', unknown: large };
+  raw.privacy = { diagTrackService: large, advertisingId: 1, telemetrySetting: '3', unknown: large };
+  const { hardware, gaming, privacy, health } = systemFindings(raw, Buffer.from(JSON.stringify(raw)), NOW);
+  assert.deepEqual(hardware.os, { caption: large.slice(0, 128), version: null, build: '26200', lastBoot: raw.hardware.os.lastBoot });
+  assert.deepEqual(hardware.board, { manufacturer: 'S-1-5-21-<user>', product: large.slice(0, 64) });
+  assert.equal(health.uptimeDays, 1);
+  assert.deepEqual(gaming, { activePowerPlan: large.slice(0, 200), powerPlans: Array(20).fill(large.slice(0, 200)),
+    gameMode: 1, gameDvr: null, appCapture: null, hags: null, vbsStatus: null, hvciRunning: false, mouseAcceleration: '1', visualEffects: null });
+  assert.deepEqual(privacy.values, { telemetryPolicy: null, telemetrySetting: null, diagTrackService: large.slice(0, 16),
+    advertisingId: 1, activityHistory: null, tailoredExperiences: null, backgroundAppsGlobal: null,
+    backgroundAppsPolicy: null, suggestionsStart: null, suggestionsSettings: null, silentAppInstalls: null });
+  assert.ok(privacy.flags.includes('advertising_id_on'));
 });
 
 test('system findings put data at risk first and read health, stability and security', () => {

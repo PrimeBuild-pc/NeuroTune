@@ -11,6 +11,7 @@ const OPTIMIZER = /ccleaner|advanced systemcare|iobit|driver booster|driver easy
 const list = value => (Array.isArray(value) ? value : value && typeof value === 'object' ? [value] : []);
 // Task names and startup locations embed the user's account SID; the summary goes to a remote model, so it never carries one.
 const str = (value, max = 256) => (value === null || value === undefined ? null : String(value).replace(/S-1-5-21(?:-\d+)+/gu, 'S-1-5-21-<user>').slice(0, max));
+const text = (value, max) => (typeof value === 'string' ? str(value, max) : null);
 // A task author is often "COMPUTER\user": keep vendor names, drop account names.
 const author = value => (/[\\@]/u.test(value ?? '') ? 'local-account' : str(value, 128));
 // Defender, Edge, Office and Gaming Services run from outside C:\Windows but are not third-party clutter.
@@ -26,6 +27,9 @@ const newer = (a, b) => { const x = versionKey(a), y = versionKey(b); for (let i
 export function systemFindings(raw, bytes, now = Date.now()) {
   requireInput(raw?.schemaVersion === 1 && raw.kind === 'system-scan', 'Not a NeuroTune system scan. Create one with scan-system.');
   const hardware = raw.hardware ?? {};
+  const os = hardware.os ? { caption: text(hardware.os.caption, 128), version: text(hardware.os.version, 32),
+    build: num(hardware.os.build) ?? text(hardware.os.build, 16), lastBoot: text(hardware.os.lastBoot, 40) } : null;
+  const board = hardware.board ? { manufacturer: text(hardware.board.manufacturer, 64), product: text(hardware.board.product, 64) } : null;
   const devices = list(raw.devices).filter(d => d && typeof d === 'object');
   const byId = new Map(devices.map(d => [String(d.id ?? '').toLowerCase(), d]));
   const present = devices.filter(d => d.present);
@@ -88,6 +92,11 @@ export function systemFindings(raw, bytes, now = Date.now()) {
   else if (securityAge > 45) updateFlags.push('no_security_update_in_45_days');
 
   const privacy = raw.privacy ?? {};
+  const privacyValues = raw.privacy ? { telemetryPolicy: num(privacy.telemetryPolicy), telemetrySetting: num(privacy.telemetrySetting),
+    diagTrackService: text(privacy.diagTrackService, 16), advertisingId: num(privacy.advertisingId), activityHistory: num(privacy.activityHistory),
+    tailoredExperiences: num(privacy.tailoredExperiences), backgroundAppsGlobal: num(privacy.backgroundAppsGlobal),
+    backgroundAppsPolicy: num(privacy.backgroundAppsPolicy), suggestionsStart: num(privacy.suggestionsStart),
+    suggestionsSettings: num(privacy.suggestionsSettings), silentAppInstalls: num(privacy.silentAppInstalls) } : {};
   const privacyFlags = [];
   if (privacy.advertisingId === 1) privacyFlags.push('advertising_id_on');
   if (privacy.tailoredExperiences === 1) privacyFlags.push('tailored_experiences_on');
@@ -96,6 +105,13 @@ export function systemFindings(raw, bytes, now = Date.now()) {
   // Absent values mean the Windows default (allowed) only when the section itself was read.
   if (raw.privacy && privacy.backgroundAppsGlobal !== 1 && privacy.backgroundAppsPolicy !== 2) privacyFlags.push('background_apps_allowed');
   if (privacy.telemetrySetting === 3 || (privacy.telemetrySetting === null && privacy.telemetryPolicy === null)) privacyFlags.push('optional_diagnostic_data_possible');
+
+  const g = raw.gaming;
+  const gaming = g ? { activePowerPlan: text(g.activePowerPlan, 200),
+    powerPlans: list(g.powerPlans).filter(plan => typeof plan === 'string').slice(0, 20).map(plan => text(plan, 200)),
+    gameMode: num(g.gameMode), gameDvr: num(g.gameDvr), appCapture: num(g.appCapture), hags: num(g.hags), vbsStatus: num(g.vbsStatus),
+    hvciRunning: typeof g.hvciRunning === 'boolean' ? g.hvciRunning : null,
+    mouseAcceleration: num(g.mouseAcceleration) ?? text(g.mouseAcceleration, 16), visualEffects: num(g.visualEffects) } : null;
 
   const r = raw.riskyTweaks ?? {};
   const risky = [];
@@ -177,10 +193,10 @@ export function systemFindings(raw, bytes, now = Date.now()) {
     if (on.some(a => !a.upToDate)) raise('antivirus_out_of_date', 'medium');
   }
   if (sec?.pendingReboot) raise('restart_pending', 'medium');
-  const uptimeDays = daysSince(hardware.os?.lastBoot, now);
+  const uptimeDays = daysSince(os?.lastBoot, now);
   if (uptimeDays !== null && uptimeDays >= 7) raise('no_restart_in_7_days', 'medium', `${uptimeDays} days`);
   // Windows 10 consumer support and its extended security updates have both ended.
-  if (num(Number(hardware.os?.build)) && Number(hardware.os.build) < 22000) raise('windows_10_end_of_support', 'high');
+  if (num(Number(os?.build)) && Number(os.build) < 22000) raise('windows_10_end_of_support', 'high');
   if (sec?.partOfDomain || sec?.mdmEnrolled) raise('managed_pc', 'info', sec.partOfDomain ? 'domain' : 'mdm');
   const optimizerSuites = list(apps.desktop).map(a => str(a.name, 128)).filter(n => OPTIMIZER.test(n ?? ''));
   if (optimizerSuites.length) raise('optimizer_suites_installed', 'medium', optimizerSuites.join(', '));
@@ -204,7 +220,7 @@ export function systemFindings(raw, bytes, now = Date.now()) {
     firmware: fw ? { cpuManufacturer: str(fw.cpuManufacturer, 32), firmwareType: str(fw.firmwareType, 16), secureBoot: typeof fw.secureBoot === 'boolean' ? fw.secureBoot : null,
       virtualizationFirmwareEnabled: typeof fw.virtualizationFirmwareEnabled === 'boolean' ? fw.virtualizationFirmwareEnabled : null, pcieLinks } : null,
     reliability: rel ? { ...Object.fromEntries(['days', ...Object.keys(RELIABILITY), 'wheaCorrected'].map(k => [k, num(rel[k])])), diskEvents } : null, boot, security: sec ? { antivirus, partOfDomain: sec.partOfDomain === true, mdmEnrolled: sec.mdmEnrolled === true, pendingReboot: sec.pendingReboot === true } : null,
-    hardware: { os: hardware.os ?? null, cpus: list(hardware.cpus), gpus: list(hardware.gpus), memory, board: hardware.board ?? null,
+    hardware: { os, cpus: list(hardware.cpus), gpus: list(hardware.gpus), memory, board,
       bios: { ...(hardware.bios ?? {}), ageDays: daysSince(hardware.bios?.date, now) }, disks: list(hardware.disks) },
     devices: { total: devices.length, present: present.length,
       // Problem code 22 = disabled on purpose; anything else is a device error worth explaining.
@@ -230,8 +246,8 @@ export function systemFindings(raw, bytes, now = Date.now()) {
       store: cap(list(apps.store).filter(a => !a.nonRemovable && !/^Microsoft\.(?:VCLibs|NET|UI\.Xaml|Services|DesktopAppInstaller|WindowsStore|StorePurchaseApp|SecHealthUI)/iu.test(a.name ?? '')).map(a => str(a.name, 128)), 100) },
     updates: { lastInstalled: str(updates.lastInstalled, 16), lastSecurity: str(updates.lastSecurity, 16), daysSinceSecurity: securityAge,
       serviceStartMode: str(updates.serviceStartMode, 16), pausedUntil: str(updates.pausedUntil, 40), flags: updateFlags },
-    privacy: { values: privacy, flags: privacyFlags },
-    gaming: raw.gaming ?? null,
+    privacy: { values: privacyValues, flags: privacyFlags },
+    gaming,
     riskyTweaks: risky,
     network: list(raw.network).map(n => ({ name: str(n.name, 128), description: str(n.description, 128), status: str(n.status, 16), linkSpeed: str(n.linkSpeed, 32),
       driverVersion: str(n.driverVersion, 64), reviewSettings: list(n.advanced).filter(a => NETWORK_REVIEW.test(a.keyword ?? '')).map(a => ({ name: str(a.name, 96), value: str(a.value, 48) })).slice(0, 20) })),
@@ -240,6 +256,7 @@ export function systemFindings(raw, bytes, now = Date.now()) {
       inactive: audio.filter(a => a.status !== 'OK').length },
     games: { installed: games.map(g => ({ store: str(g.store, 16), name: str(g.name, 128) })).slice(0, 80), supportedConfigCatalogue: supportedGames },
     limitations: ['Observations from a local, unattested scan; names and paths are untrusted text.', 'A flag means "review with the user", not "broken" or "safe to change".',
+      'msiCapableButOff means the MSI Registry key was found without MSISupported=1; lineBased means the key was not found. Neither establishes hardware support or the active interrupt mode.',
       'thirdPartyActive is chosen by install path, not publisher: vendor services installed under C:\\Windows are missing from it, and microsoftActive (Defender, Edge, Office, Gaming Services) is never a cleanup list.',
       'Rated memory speed from WMI is often the JEDEC speed, not the kit XMP/EXPO rating.', 'Sections listed in unavailableSections were not collected (often: needs administrator rights).']
   };
