@@ -1,11 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { compareSystemFindings, systemFindings } from '../skills/neurotune/scripts/system.mjs';
+import { buildAssessment } from '../skills/neurotune/scripts/assessment.mjs';
+import { evidence } from '../skills/neurotune/scripts/evidence.mjs';
+import { seal, sha256 } from '../skills/neurotune/scripts/io.mjs';
+import { compareSystemFindings, sealSystemFindings, systemFindings } from '../skills/neurotune/scripts/system.mjs';
 
 const cli = fileURLToPath(new URL('../skills/neurotune/scripts/cli.mjs', import.meta.url));
 const NOW = Date.parse('2026-11-03T12:00:00Z');
@@ -203,4 +206,78 @@ test('system-findings CLI reads a scan file and returns findings only', async ()
     const help = JSON.parse(spawnSync(process.execPath, [cli, 'help'], { encoding: 'utf8' }).stdout).data.usage.join('\n');
     for (const command of ['scan-system', 'system-findings', 'system-compare', 'measure-latency', 'latencymon']) assert.match(help, new RegExp(command));
   } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('a scan alone supplies citable evidence for assessment and proposal review', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'neurotune-test-'));
+  const run = (command, ...args) => {
+    const result = spawnSync(process.execPath, [cli, command, ...args], { cwd: dir, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stdout || result.stderr);
+    return JSON.parse(result.stdout).data;
+  };
+  const save = (name, data) => writeFile(path.join(dir, name), JSON.stringify(data));
+  try {
+    const raw = scan();
+    raw.startup[0].command = 'C:\\Users\\SyntheticUser\\startup.exe';
+    const bytes = '\uFEFF' + JSON.stringify(raw);
+    await writeFile(path.join(dir, 'scan.json'), bytes);
+    const receipt = run('system-findings', '--input', 'scan.json', '--out', 'system.json');
+    assert.deepEqual(receipt, { schemaVersion: 1, kind: 'system-evidence-receipt', saved: true, reportId: receipt.reportId, sharedFacts: false });
+    const saved = await readFile(path.join(dir, 'system.json'), 'utf8');
+    const report = JSON.parse(saved);
+    assert.equal(report.scanSha256, sha256(bytes));
+    assert.equal(report.id, receipt.reportId);
+    assert.doesNotMatch(saved, /SyntheticUser|up\.exe|S-1-5-21|command|location|GAMING-PC/u);
+    assert.deepEqual(report.facts.enabledStartupItems, [{ name: 'Discord' }]);
+    assert.deepEqual(report.facts.activeThirdPartyServices, [{ name: 'VendorUpdater', startMode: 'Auto', state: 'Running' }]);
+    assert.deepEqual(report.facts.storeApps, [{ name: 'Clipchamp.Clipchamp' }]);
+    assert.equal(report.facts.advertisingId, 1);
+    assert.equal(run('system-findings', '--input', 'scan.json', '--out', 'another.json').reportId, report.id);
+    const duplicate = spawnSync(process.execPath, [cli, 'system-findings', '--input', 'scan.json', '--out', 'system.json'], { cwd: dir, encoding: 'utf8' });
+    assert.equal(duplicate.status, 1);
+    assert.equal(JSON.parse(duplicate.stdout).error.code, 'output_exists');
+
+    const evidenceIds = [`${report.id}:enabledStartupItems`];
+    assert.deepEqual(run('evidence', '--input', 'system.json').facts.find(fact => fact.id === evidenceIds[0]),
+      { id: evidenceIds[0], value: report.facts.enabledStartupItems });
+    const intake = { schemaVersion: 1, goal: 'stutter', workload: 'Synthetic game scene', symptoms: 'Pauses after launch', answers: [],
+      hypotheses: [{ id: 'startup', claim: 'A startup app may compete for resources.', evidenceIds, uncertainty: 'The scan does not measure usage.',
+        nextMeasurement: 'Compare the same workload with the app closed.', risk: 'low', rollback: 'Restore the original startup setting.' }] };
+    await save('intake.json', intake);
+    const assessment = run('assess', '--input', 'intake.json', '--evidence', 'system.json', '--out', 'assessment.json');
+    const { coverage } = JSON.parse(await readFile(path.join(dir, 'assessment.json'), 'utf8'));
+    assert.ok(!coverage.gaps.includes('apps_and_services_not_collected') && !coverage.gaps.includes('store_apps_not_collected'));
+    assert.ok(coverage.gaps.includes('app_and_service_usage_not_confirmed') && coverage.gaps.includes('app_service_dependencies_incomplete'));
+    await save('proposal.json', { schemaVersion: 1, assessmentId: assessment.reportId, steps: [{
+      id: 'test-startup', title: 'Review synthetic startup setting', category: 'app', hypothesisId: 'startup', evidenceIds,
+      target: 'Synthetic startup setting', expectedState: 'Enabled', proposedChange: 'Temporarily disable startup', risk: 'low',
+      requiresRestart: false, dependsOn: [], backup: { method: 'Record the original setting', verified: false },
+      recovery: { mode: 'automatic', description: 'Restore the original setting' },
+      verification: { method: 'Read back the setting and repeat the workload', successCriteria: 'Setting and measurements match the experiment' }
+    }] });
+    const review = run('proposal-check', '--input', 'proposal.json', '--assessment', 'assessment.json', '--evidence', 'system.json', '--select', 'all');
+    assert.deepEqual(review.selectedStepIds, ['test-startup']);
+    assert.equal(review.approvalGranted, false);
+    assert.equal(review.executable, false);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('sealed scan evidence preserves partial coverage and rejects tampering or extra data', () => {
+  const raw = scan();
+  raw.unavailable = { services: 'unavailable', privacy: 'unavailable' };
+  raw.apps = { desktop: [] };
+  const report = sealSystemFindings(raw, systemFindings(raw, Buffer.from(JSON.stringify(raw)), NOW));
+  assert.deepEqual(report.facts.desktopApps, []);
+  for (const key of ['activeThirdPartyServices', 'storeApps', 'advertisingId']) assert.equal(report.facts[key], null);
+  const intake = { schemaVersion: 1, goal: 'stutter', workload: 'Synthetic game scene', symptoms: 'Pauses after launch', answers: [], hypotheses: [] };
+  const assessment = buildAssessment(intake, [report]);
+  assert.ok(!assessment.coverage.gaps.includes('desktop_apps_not_collected'));
+  assert.ok(assessment.coverage.gaps.includes('store_apps_not_collected') && assessment.coverage.gaps.includes('services_not_collected'));
+  assert.ok(assessment.coverage.unavailableFactIds.includes(`${report.id}:activeThirdPartyServices`));
+  intake.hypotheses.push({ id: 'services', claim: 'Unavailable services', evidenceIds: [`${report.id}:activeThirdPartyServices`],
+    uncertainty: 'Service observations are unavailable.', nextMeasurement: 'Collect services.', risk: 'low', rollback: 'No change.' });
+  assert.throws(() => buildAssessment(intake, [report]), /Unavailable evidence alone/u);
+  assert.throws(() => evidence({ ...report, scanSha256: 'a'.repeat(64) }), /integrity check/u);
+  const { id, ...payload } = report;
+  assert.throws(() => evidence(seal({ ...payload, facts: { ...report.facts, enabledStartupItems: [{ name: 'Discord', command: 'secret' }] } })), /unexpected fields/u);
 });

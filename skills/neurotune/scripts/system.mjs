@@ -1,4 +1,4 @@
-import { requireInput, sha256 } from './io.mjs';
+import { exactKeys, requireInput, seal, sha256, text as validText, verifySeal } from './io.mjs';
 import { gameConfigReferences } from './game-configs.mjs';
 
 export const MAX_SCAN_BYTES = 32 * 1024 * 1024;
@@ -260,6 +260,60 @@ export function systemFindings(raw, bytes, now = Date.now()) {
       'thirdPartyActive is chosen by install path, not publisher: vendor services installed under C:\\Windows are missing from it, and microsoftActive (Defender, Edge, Office, Gaming Services) is never a cleanup list.',
       'Rated memory speed from WMI is often the JEDEC speed, not the kit XMP/EXPO rating.', 'Sections listed in unavailableSections were not collected (often: needs administrator rights).']
   };
+}
+
+const evidenceRows = {
+  activeThirdPartyServices: { max: 60, fields: { name: 128, startMode: 16, state: 16 } },
+  enabledStartupItems: { max: 40, fields: { name: 128 } },
+  desktopApps: { max: 150, fields: { name: 128, publisher: 96 } },
+  storeApps: { max: 100, fields: { name: 128 } }
+};
+const privacyFacts = ['telemetryPolicy', 'telemetrySetting', 'diagTrackService', 'advertisingId', 'activityHistory',
+  'tailoredExperiences', 'backgroundAppsGlobal', 'backgroundAppsPolicy', 'suggestionsStart', 'suggestionsSettings', 'silentAppInstalls'];
+const systemProvenance = 'local-system-scan-unattested';
+const hasRows = value => Array.isArray(value) || typeof value?.name === 'string';
+
+export function sealSystemFindings(raw, findings) {
+  const collected = section => !findings.unavailableSections.includes(section);
+  const project = (key, source, items) => {
+    if (!hasRows(source)) return null;
+    return items.map(row => Object.fromEntries(Object.entries(evidenceRows[key].fields).map(([field, max]) =>
+      [field, validText(row[field], max) ? row[field] : null]))).filter(row => row.name !== null);
+  };
+  const facts = {
+    activeThirdPartyServices: project('activeThirdPartyServices', collected('services') && raw.services, findings.services.thirdPartyActive.items),
+    enabledStartupItems: project('enabledStartupItems', collected('startup') && raw.startup, findings.startup.enabled.items),
+    desktopApps: project('desktopApps', collected('apps') && raw.apps?.desktop, findings.apps.desktop.items),
+    storeApps: project('storeApps', collected('apps') && raw.apps?.store, findings.apps.store.items.map(name => ({ name })))
+  };
+  for (const key of privacyFacts) {
+    const value = collected('privacy') ? findings.privacy.values[key] ?? null : null;
+    facts[key] = key === 'diagTrackService' && !validText(value, 16) ? null : value;
+  }
+  return seal({ schemaVersion: 1, kind: 'system-evidence', provenance: systemProvenance, scanSha256: findings.scanSha256, facts });
+}
+
+export function validateSystemEvidence(report) {
+  verifySeal(report);
+  exactKeys(report, ['schemaVersion', 'kind', 'provenance', 'scanSha256', 'facts', 'id']);
+  requireInput(report.kind === 'system-evidence' && report.provenance === systemProvenance &&
+    typeof report.scanSha256 === 'string' && /^[a-f0-9]{64}$/u.test(report.scanSha256), 'Invalid system evidence metadata.');
+  exactKeys(report.facts, [...Object.keys(evidenceRows), ...privacyFacts]);
+  for (const [key, { max, fields }] of Object.entries(evidenceRows)) {
+    const rows = report.facts[key];
+    if (rows === null) continue;
+    requireInput(Array.isArray(rows) && rows.length <= max, 'Invalid system evidence rows.');
+    for (const row of rows) {
+      exactKeys(row, Object.keys(fields));
+      requireInput(Object.entries(fields).every(([field, limit]) =>
+        (field !== 'name' && row[field] === null) || validText(row[field], limit)), 'Invalid system evidence row.');
+    }
+  }
+  for (const key of privacyFacts) {
+    const value = report.facts[key];
+    requireInput(value === null || (key === 'diagTrackService' ? validText(value, 16) : Number.isFinite(value)), 'Invalid system privacy value.');
+  }
+  return report;
 }
 
 /** Descriptive before/after of two scans of the same PC (for example before the plan and after the restart). Not a performance measurement. */
