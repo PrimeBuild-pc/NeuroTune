@@ -64,9 +64,21 @@ export function buildAssessment(intake, reports) {
   const inventory = reports.some(report => report.kind === 'inventory');
   const frames = reports.some(report => report.kind === 'frames');
   const gaps = ['machine_identity_unverified', 'freshness_not_verified', 'apps_and_services_not_collected', 'temperatures_and_power_not_collected', 'input_latency_not_measured'];
-  if (reports.some(report => report.kind === 'apps-services')) {
-    gaps.splice(gaps.indexOf('apps_and_services_not_collected'), 1, 'app_and_service_usage_not_confirmed', 'store_apps_not_collected');
-    if (reports.some(report => report.kind === 'apps-services' && (report.unavailable.services || report.unavailable.appLocations || report.facts.unresolvedDependencies.length))) gaps.push('app_service_dependencies_incomplete');
+  const nativeApps = reports.filter(report => report.kind === 'apps-services');
+  const scanReports = reports.filter(report => report.kind === 'system-evidence');
+  const observed = key => scanReports.some(report => report.facts[key] !== null);
+  const desktop = nativeApps.length > 0 || observed('desktopApps');
+  const services = nativeApps.length > 0 || observed('activeThirdPartyServices');
+  const store = observed('storeApps');
+  if (desktop || services || store) {
+    const appGaps = ['app_and_service_usage_not_confirmed'];
+    if (!desktop) appGaps.push('desktop_apps_not_collected');
+    if (!services) appGaps.push('services_not_collected');
+    if (!store) appGaps.push('store_apps_not_collected');
+    gaps.splice(gaps.indexOf('apps_and_services_not_collected'), 1, ...appGaps);
+    if (!nativeApps.length || nativeApps.some(report => report.unavailable.services || report.unavailable.appLocations || report.facts.unresolvedDependencies.length)) {
+      gaps.push('app_service_dependencies_incomplete');
+    }
   }
   if (!inventory) gaps.push('inventory_missing');
   if (!frames) gaps.push('frame_measurement_missing');
