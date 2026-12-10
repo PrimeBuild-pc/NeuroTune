@@ -41,7 +41,9 @@ export function frameMetrics(frames) {
   frames.sort((a, b) => a - b);
   const durationMs = frames.reduce((sum, value) => sum + value, 0);
   const meanMs = durationMs / frames.length, p50Ms = percentile(frames, 0.5);
-  return { frameCount: frames.length, durationMs, meanMs, averageFps: 1000 / meanMs,
+  const slowCount = Math.ceil(frames.length / 100);
+  const slowMeanMs = frames.slice(-slowCount).reduce((sum, value) => sum + value, 0) / slowCount;
+  return { frameCount: frames.length, durationMs, meanMs, averageFps: 1000 / meanMs, onePercentLowFps: 1000 / slowMeanMs,
     p50Ms, p95Ms: percentile(frames, 0.95), p99Ms: percentile(frames, 0.99),
     stutterCount: frames.filter(value => value > Math.max(50, p50Ms * 2)).length };
 }
@@ -108,14 +110,19 @@ export function validateFrames(report) {
   exactKeys(report.streamIdentity, ['processIdPresent', 'swapChainPresent']);
   requireInput(Object.values(report.streamIdentity).every(value => typeof value === 'boolean'), 'Invalid stream identity.');
   requireInput(Number.isSafeInteger(report.excludedFrames) && report.excludedFrames >= 0, 'Invalid excluded frame count.');
-  exactKeys(report.metrics, metricKeys);
   const m = report.metrics;
+  const hasOnePercentLow = m != null && Object.hasOwn(m, 'onePercentLowFps');
+  exactKeys(m, hasOnePercentLow ? [...metricKeys, 'onePercentLowFps'] : metricKeys);
   requireInput(Object.values(m).every(value => typeof value === 'number' && Number.isFinite(value) && value >= 0), 'Invalid metrics.');
   requireInput(Number.isSafeInteger(m.frameCount) && m.frameCount >= 120 && m.frameCount <= 1000000, 'Invalid frame count.');
   requireInput(Number.isSafeInteger(m.stutterCount) && m.stutterCount <= m.frameCount, 'Invalid stutter count.');
   // Match the derived-metric tolerance below; valid 0.05 ms inputs can sum just below the bound.
   requireInput(m.meanMs >= 0.05 - 1e-8 && m.meanMs <= 10000 && m.p50Ms >= 0.05 && m.p50Ms <= m.p95Ms && m.p95Ms <= m.p99Ms && m.p99Ms <= 10000, 'Invalid frame-time range.');
   requireInput(Math.abs(m.durationMs / m.frameCount - m.meanMs) < 1e-8 && Math.abs(1000 / m.meanMs - m.averageFps) < 1e-8, 'Inconsistent metrics.');
+  if (hasOnePercentLow) {
+    const slowMeanMs = 1000 / m.onePercentLowFps;
+    requireInput(slowMeanMs >= Math.max(m.p99Ms, m.meanMs) - 1e-8 && slowMeanMs <= 10000 + 1e-8, 'Invalid 1% low FPS.');
+  }
   return report;
 }
 
@@ -135,7 +142,9 @@ export function compareFrames(baseline, candidate) {
     const sorted = values.toSorted((a, b) => a - b), mid = Math.floor(sorted.length / 2);
     return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
   };
-  const metrics = reasons.length ? [] : ['averageFps', 'p50Ms', 'p95Ms', 'p99Ms'].map(name => {
+  const comparableMetrics = ['averageFps', 'p50Ms', 'p95Ms', 'p99Ms'];
+  if (all.every(report => Object.hasOwn(report.metrics, 'onePercentLowFps'))) comparableMetrics.push('onePercentLowFps');
+  const metrics = reasons.length ? [] : comparableMetrics.map(name => {
     const before = median(baseline.map(report => report.metrics[name]));
     const after = median(candidate.map(report => report.metrics[name]));
     return { name, baseline: before, candidate: after, deltaPercent: (after - before) / before * 100 };
