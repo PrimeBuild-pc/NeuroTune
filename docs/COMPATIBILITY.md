@@ -1,8 +1,14 @@
 # Harness compatibility
 
-## Verified locally for the alpha.3 source continuation
+## Host and investigation targets
 
-The source remains version `0.1.0-alpha.3` but is newer than the prior archive/shared installation. Model results remain historical; no inference has tested the revised eleven-case suite in `evals/`.
+Windows 11 is the host for both targets. NeuroTune can investigate a Windows PC locally or an Android phone from that Windows 11 host over ADB ([ADR 0003](decisions/0003-android-target-over-adb.md)). Android is not a host platform, and the historical Linux checks below cover offline tooling, not live investigations.
+
+Android support is in beta. Manual checks covered an Android 15 emulator and a non-rooted Pixel 9a on Android 17; not every operation worked. Samsung, Xiaomi and the root path are untested, and the Android model evaluation cases have not been run. See the [changelog](../CHANGELOG.md) for the observed results.
+
+## Historical checks for the alpha.3 source continuation
+
+This snapshot was version `0.1.0-alpha.3`, newer than the prior archive/shared installation. Model results are historical; these checks did not run the revised eleven-case suite in `evals/`.
 
 Harness checks: Windows, Node 24.20.0. Runtime checks also cover Windows Node 22 and Ubuntu under WSL2 with Node 22/24, as detailed below. These are integration/discovery checks, **not model-behavior evaluations**.
 
