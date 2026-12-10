@@ -8,7 +8,7 @@ const report = (settings = {}, overrides = {}) => analyzeFrames(csv(settings), {
 
 test('deterministic metrics match the legacy nearest-rank convention', () => {
   const actual = report();
-  assert.deepEqual(actual.metrics, { frameCount: 120, durationMs: 1200, meanMs: 10, averageFps: 100, p50Ms: 10, p95Ms: 10, p99Ms: 10, stutterCount: 0 });
+  assert.deepEqual(actual.metrics, { frameCount: 120, durationMs: 1200, meanMs: 10, averageFps: 100, onePercentLowFps: 100, p50Ms: 10, p95Ms: 10, p99Ms: 10, stutterCount: 0 });
   assert.deepEqual(validateFrames(actual), actual);
   assert.deepEqual(report(), actual);
 });
@@ -21,11 +21,13 @@ test('minimum valid intervals survive report validation without rounding the com
   assert.throws(() => validateFrames(seal({ ...payload, metrics: { ...payload.metrics,
     meanMs, durationMs: meanMs * payload.metrics.frameCount, averageFps: 1000 / meanMs } })), /range/);
 });
-test('p99 and stutters retain slow frames rather than trimming them', () => {
-  const input = csv().replaceAll(',10,Hardware', ',10,Hardware') + '\ngame.exe,42,0x1,100,Hardware: Independent Flip,1\ngame.exe,42,0x1,100,Hardware: Independent Flip,1';
+test('p99, 1% low and stutters capture different aspects of slow frames', () => {
+  const input = csv({ frames: 118 }) + '\ngame.exe,42,0x1,60,Hardware: Independent Flip,1\ngame.exe,42,0x1,140,Hardware: Independent Flip,1';
   const actual = analyzeFrames(input, options);
-  assert.equal(actual.metrics.p99Ms, 100);
+  assert.equal(actual.metrics.p99Ms, 60);
+  assert.equal(actual.metrics.onePercentLowFps, 10);
   assert.equal(actual.metrics.stutterCount, 2);
+  assert.deepEqual(validateFrames(actual), actual);
 });
 test('CSV handles quoted fields, escaped quotes, CRLF, BOM and embedded newline', () => {
   assert.deepEqual([...csvRows('a,b\r\n"x,y","say ""hi""\nnow"\r\n')], [['a', 'b'], ['x,y', 'say "hi"\nnow']]);
@@ -69,7 +71,18 @@ test('matching reports produce descriptive deltas, never a keep recommendation',
   const actual = compareFrames([report()], [report({ frameTime: 9.5 })]);
   assert.equal(actual.comparable, true);
   assert.ok(actual.metrics.find(m => m.name === 'averageFps').deltaPercent > 5);
+  assert.ok(actual.metrics.find(m => m.name === 'onePercentLowFps').deltaPercent > 5);
   assert.equal(actual.recommendation, 'insufficient_evidence');
+});
+test('older frames reports still validate and compare with new reports', () => {
+  const { id, metrics, ...payload } = report();
+  const { onePercentLowFps, ...legacyMetrics } = metrics;
+  const legacy = seal({ ...payload, metrics: legacyMetrics });
+  assert.deepEqual(validateFrames(legacy), legacy);
+  const actual = compareFrames([legacy], [report({ frameTime: 9.5 })]);
+  assert.equal(actual.comparable, true);
+  assert.deepEqual(actual.metrics.map(metric => metric.name), ['averageFps', 'p50Ms', 'p95Ms', 'p99Ms']);
+  assert.throws(() => validateFrames(seal({ ...payload, metrics: { ...metrics, onePercentLowFps: 200 } })), /Invalid 1% low FPS/);
 });
 test('comparisons reject reused CSV even when conditions are relabeled', () => {
   const actual = compareFrames([report()], [report({}, { conditions: 'other' })]);

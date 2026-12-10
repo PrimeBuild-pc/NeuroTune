@@ -52,7 +52,9 @@ test('paths with spaces and shell metacharacters remain data; existing output is
   assert.equal(run(args).status, 1);
   assert.equal(await readFile(out, 'utf8'), before);
   const facts = run(['evidence', '--input', out]);
-  assert.equal(JSON.parse(facts.stdout).data.facts.length, 8);
+  const { reportId, facts: frameFacts } = JSON.parse(facts.stdout).data;
+  assert.equal(frameFacts.length, 9);
+  assert.deepEqual(frameFacts.find(fact => fact.id === `${reportId}:onePercentLowFps`), { id: `${reportId}:onePercentLowFps`, value: 100 });
   const comparison = run(['compare', '--baseline', out, '--candidate', out]);
   assert.deepEqual(JSON.parse(comparison.stdout).data.reasons, ['duplicate_source']);
 });
