@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.0-beta.2 — 2026-12-10
+
+### Added
+
+- Rocket League config discovery and a repeatable replay benchmark. Apply settings from the in-game menu (#7).
+- An optional before/after PresentMon workflow for the same scene. A comparable capture reports average FPS, 1% low FPS and P99 frame time alongside the system comparison. Each follow-up change still requires confirmation, and the workflow stops after at most three rounds (#30).
+
+### Fixed
+
+- The Windows scan summary explains what the MSI Registry check observes and bounds the OS, board, gaming and privacy fields passed to the model (#4, #6).
+- The kernel latency trace caps the sequential ETL file at 256 MB (#9).
+
 ## 0.6.0-beta.1 — 2026-12-09
 
 ### Added
