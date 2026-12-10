@@ -21,6 +21,7 @@ Run `game-configs --game all` to list IDs; request only the relevant entry with 
 | Apex Legends | `apex-legends` |
 | Escape from Tarkov | `escape-from-tarkov` |
 | PUBG: Battlegrounds | `pubg` |
+| Rocket League | `rocket-league` |
 
 Each entry owns its candidate Windows directories, filenames, text formats, performance-key hints, restrictions and source URLs. **Hints are not a supported-key/value contract.** Verify exact section, spelling, type, units, range and build support against the actual file and current game controls before proposing a change. A generic Unreal key does not prove a game honors it. Source URLs are research pointers, not runtime fetches or permission to execute downloaded configs.
 
@@ -50,7 +51,7 @@ Each entry also has `benchmark` (a repeatable scenario for before/after captures
 
 Save the assessment and a `game-file` proposal using [assessment.md](assessment.md), with exact inventory/frame citations. Keep config-path/hash observations separate from validated report facts: there is no config-evidence importer, so never invent `<reportId>:config.*` fact IDs. Catalogue URLs are references, not hardware evidence. Describe the change as the minimal reviewed diff (old → new value per key), not a whole-file rewrite.
 
-After the user confirms, follow the configuration-file rule in [apply.md](apply.md#what-to-save-by-category): game closed, original bytes and SHA-256 saved, only the reviewed keys changed, hash read back. Only plain UTF-8 text files the game actually uses; binary saves, UTF-16 files and ambiguous duplicates mean stop and clarify. Do not force read-only, disable cloud sync or anti-cheat, alter ACLs or move files to make an edit stick: a game that overwrites or rejects the change is a finding to report. For Delta Force, offer in-game settings only.
+For entries marked `in-game-only`, offer supported in-game settings only. When the entry allows a file proposal and the user confirms, follow the configuration-file rule in [apply.md](apply.md#what-to-save-by-category): game closed, original bytes and SHA-256 saved, only the reviewed keys changed, hash read back. Only plain UTF-8 text files the game actually uses; binary saves, UTF-16 files and ambiguous duplicates mean stop and clarify. Do not force read-only, disable cloud sync or anti-cheat, alter ACLs or move files to make an edit stick: a game that overwrites or rejects the change is a finding to report.
 
 Use [measurements.md](measurements.md) for admissible before/after captures of the same game/build/scene/resolution with repeated runs and one changed factor. Include average FPS and frame-time tails without claiming unmeasured latency or causal gains. Report an unmeasured change as unmeasured; the session journal is how the user can undo it.
 

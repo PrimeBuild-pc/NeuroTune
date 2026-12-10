@@ -83,7 +83,7 @@ Measured on 2026-11-03 on version 0.2.0-beta.1 (before the full-analysis workflo
 - Before/after comparisons with workload, duration, stream-identity and duplicate-source checks.
 - Objective presets and short guided question batches — no predefined tweak bundles.
 - Structured assessments bound to validated source reports, with missing coverage and uncertainty stated explicitly.
-- Hardware-specific game-config discovery guidance for 13 games (candidate paths/formats/keys, not static presets).
+- Hardware-specific game-config discovery guidance for 14 games (candidate paths/formats/keys, not static presets).
 - Live-read apps, background services, startup items and driver versions via the harness's own command tool, classified per machine (safe to remove / ask the user / never touch) — no bundled debloat list to go stale.
 - Driver latency like LatencyMon: per-driver and per-CPU DPC/ISR timing from a built-in Windows kernel trace (`measure-latency`, no extra software), or an imported LatencyMon report (`latencymon`).
 - A full read-only system scan (`scan-system`) condensed into a compact findings summary (`system-findings`): devices, driver store, MSI/affinity, USB input chains, services, tasks, startup, apps, updates, privacy, gaming settings, risky leftovers, network, audio, installed games, plus hardware health (disk wear and errors per disk, free space, battery), 30 days of stability events, antivirus, pending restart, managed-PC detection and boot time, with an `attention` list that puts data at risk first.

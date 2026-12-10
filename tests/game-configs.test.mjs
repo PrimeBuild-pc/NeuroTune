@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { gameConfigReferences } from '../skills/neurotune/scripts/game-configs.mjs';
 
 const ids = ['cod-mw4', 'cod-bo7', 'battlefield-6', 'arc-raiders', 'delta-force', 'fortnite',
-  'rainbow-six-siege-x', 'cs2', 'overwatch-2', 'valorant', 'apex-legends', 'escape-from-tarkov', 'pubg'];
+  'rainbow-six-siege-x', 'cs2', 'overwatch-2', 'valorant', 'apex-legends', 'escape-from-tarkov', 'pubg', 'rocket-league'];
 const cli = fileURLToPath(new URL('../skills/neurotune/scripts/cli.mjs', import.meta.url));
 function run(args, cwd) {
   const result = spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8', timeout: 10000, cwd });
@@ -16,7 +16,7 @@ function run(args, cwd) {
   return result;
 }
 
-test('all thirteen games have bounded discovery metadata, never preset values or evidence claims', () => {
+test('all fourteen games have bounded discovery metadata, never preset values or evidence claims', () => {
   const result = gameConfigReferences('all');
   assert.deepEqual(result.games.map(game => game.id), ids);
   assert.equal(result.kind, 'game-config-reference');
@@ -64,6 +64,8 @@ test('policy and format exceptions stay explicit instead of advertising generic 
   assert.match(lookup('cs2').caveats.join(' '), /unsupported/u);
   assert.equal(lookup('escape-from-tarkov').locations[0].format, 'json-in-ini');
   assert.match(lookup('arc-raiders').caveats.join(' '), /binary/u);
+  assert.equal(lookup('rocket-league').editPolicy, 'in-game-only');
+  assert.deepEqual(lookup('rocket-league').locations[0].files, ['TASystemSettings.ini']);
 });
 
 test('CLI lookup works without local game files, preserves files and rejects extra/write options', async t => {

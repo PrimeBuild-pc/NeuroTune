@@ -22,7 +22,8 @@ if ($LASTEXITCODE -eq 0) { Write-Error 'KERNEL_LOGGER_BUSY'; exit 4 }
 
 $started = $false
 try {
-  & $logman start 'NT Kernel Logger' -p 'Windows Kernel Trace' '(dpc,isr,img)' -bs 1024 -nb 64 512 -o $etl -ets | Out-Null
+  # A sequential ETL stops growing at the cap, even if the command is interrupted.
+  & $logman start 'NT Kernel Logger' -p 'Windows Kernel Trace' '(dpc,isr,img)' -bs 1024 -nb 64 512 -f bin -max 256 -o $etl -ets | Out-Null
   if ($LASTEXITCODE -ne 0) { Write-Error "LOGMAN_START_FAILED $LASTEXITCODE"; exit 5 }
   $started = $true
   Start-Sleep -Seconds $Seconds

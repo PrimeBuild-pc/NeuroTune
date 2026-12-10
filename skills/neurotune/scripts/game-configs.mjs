@@ -178,6 +178,20 @@ const games = [
     benchmark: 'Replays or the same Training Mode route and duration.',
     cloudSync: 'Not documented.',
     sources: ['https://www.pcgamingwiki.com/wiki/PUBG:_Battlegrounds']
+  },
+  {
+    id: 'rocket-league', title: 'Rocket League', editPolicy: 'in-game-only',
+    locations: [{ directory: '%DOCUMENTS%\\My Games\\Rocket League\\TAGame\\Config', files: ['TASystemSettings.ini'], format: 'ini' }],
+    keyHints: ['UseVsync', 'ResX', 'ResY', 'Fullscreen', 'Borderless'],
+    caveats: ['Identify the local file and inspect existing keys only. Use the supported Video menu for FPS limit, VSync and display settings.',
+      'Leave the file writable so the game can save settings. Do not edit packaged files or binary saves or change Easy Anti-Cheat.'],
+    antiCheat: { name: 'Easy Anti-Cheat', kernel: true, note: 'Required for online play on PC.' },
+    benchmark: 'Replay the same recorded match segment with a fixed camera and identical duration.',
+    cloudSync: 'Sync of this video INI is unverified. Check the in-game settings after relaunch.',
+    sources: ['https://www.epicgames.com/help/c-37599050/c-42869540/a14545782',
+      'https://www.epicgames.com/help/c-ategory_rocketleague/c-rocketleague_gameplay/a23176213',
+      'https://github.com/berserk-design/Rocket-League-Opti/blob/0e592f3c75196783914d11f64e6f340d71ea5cc2/TASystemSettings.ini',
+      'https://www.rocketleague.com/news/easy-anti-cheat-comes-to-rocket-league-on-pc-today']
   }
 ];
 

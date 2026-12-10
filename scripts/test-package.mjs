@@ -39,7 +39,8 @@ try {
   }
   for (const base of [path.join(installed, 'skills/neurotune'), result.installed]) {
     const catalogue = JSON.parse(run(path.join(base, 'scripts/cli.mjs'), ['game-configs', '--game', 'all']));
-    assert.equal(catalogue.data.games.length, 13);
+    assert.equal(catalogue.data.games.length, 14);
+    assert.ok(catalogue.data.games.some(game => game.id === 'rocket-league'));
     assert.equal(catalogue.data.systemWrites, false);
     assert.ok((await readFile(path.join(base, catalogue.data.reference), 'utf8')).includes('inventory → assessment → proposal'));
   }

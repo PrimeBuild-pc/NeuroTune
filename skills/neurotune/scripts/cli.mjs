@@ -40,7 +40,7 @@ async function readScan(file) {
   return systemFindings(raw, bytes);
 }
 const help = {
-  name: 'neurotune', version: '0.6.0-beta.1', schemaVersion: 1,
+  name: 'neurotune', version: '0.6.0-beta.2', schemaVersion: 1,
   usage: [
     'neurotune doctor',
     'neurotune goals',
