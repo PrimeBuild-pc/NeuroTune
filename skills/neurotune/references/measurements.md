@@ -48,6 +48,8 @@ Deferred procedure calls (DPCs) and interrupt service routines (ISRs) are driver
 
 **Record.** `measure-latency --seconds 60 --out latency.json` records a built-in Windows kernel trace (no extra software) and reduces it to per-driver and per-CPU facts; the raw trace is deleted. It needs administrator rights and fails, without stopping anything, if another tool (LatencyMon, WPR, xperf) is tracing. If that error appears with no such tool open, an earlier recording was interrupted: ask the user, then stop the leftover session from an elevated prompt with `logman stop "NT Kernel Logger" -ets`. Give the command enough time (recording plus a few minutes of processing) so the harness does not kill it halfway. Record the situation where the problem happens: ideally the game running in a repeatable scene, otherwise a normal desktop with the user's usual background apps. Ask the user not to start other heavy work during the recording. One trace is one sample: repeat it with the same scenario after changes to compare.
 
+The sequential ETL is capped at 256 MB. A busy workload can reach that limit before the requested recording time, so use the report's measured trace duration when interpreting the result.
+
 **Or import.** If the user prefers LatencyMon, ask them to run it for a few minutes in the same situation, then **File → Save report**, and run `latencymon --input "<report.txt>" --out latency.json`. Both produce the same `latency` report; LatencyMon adds interrupt-to-process latency and hard page faults, the kernel trace adds a per-driver table.
 
 **Read.** Run `evidence` and use these rules of thumb, not hard limits:
