@@ -2,7 +2,7 @@
 import { parseArgs } from 'node:util';
 import { collectInventory, measureLatency, scanSystem } from './collect.mjs';
 import { importLatencyMon } from './latency.mjs';
-import { MAX_SCAN_BYTES, compareSystemFindings, systemFindings } from './system.mjs';
+import { MAX_SCAN_BYTES, compareSystemFindings, sealSystemFindings, systemFindings } from './system.mjs';
 import { evidence } from './evidence.mjs';
 import { analyzeFrames, compareFrames } from './frames.mjs';
 import { analyzeCapFrameX } from './capframex.mjs';
@@ -22,7 +22,7 @@ const commands = {
   'proposal-check': { input: {}, assessment: {}, evidence: { multiple: true }, select: { multiple: true } },
   collect: { out: {} },
   'scan-system': { out: {} },
-  'system-findings': { input: {} },
+  'system-findings': { input: {}, out: { optional: true } },
   'system-compare': { before: {}, after: {} },
   'measure-latency': { seconds: {}, out: {} },
   latencymon: { input: {}, out: {} },
@@ -33,11 +33,12 @@ const commands = {
   compare: { baseline: { multiple: true }, candidate: { multiple: true } },
   'plan-check': { input: {}, evidence: { multiple: true } }
 };
-async function readScan(file) {
+async function readScan(file, withEvidence = false) {
   const bytes = await readBytes(file, MAX_SCAN_BYTES);
   let raw;
   try { raw = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes).replace(/^﻿/u, '')); } catch { throw new InputError('Scan must be UTF-8 JSON.'); }
-  return systemFindings(raw, bytes);
+  const findings = systemFindings(raw, bytes);
+  return withEvidence ? sealSystemFindings(raw, findings) : findings;
 }
 const help = {
   name: 'neurotune', version: '0.6.0-beta.2', schemaVersion: 1,
@@ -50,12 +51,12 @@ const help = {
     'neurotune proposal-check --input <proposal.json> --assessment <assessment.json> --evidence <report.json> [--evidence ...] --select <all or step-id> [--select ...]',
     'neurotune collect --out <new inventory.json>',
     'neurotune scan-system --out <new scan.json>',
-    'neurotune system-findings --input <scan.json>',
+    'neurotune system-findings --input <scan.json> [--out <new system-evidence.json>]',
     'neurotune system-compare --before <scan.json> --after <later scan.json>',
     'neurotune measure-latency --seconds <5-300> --out <new latency.json>   (administrator)',
     'neurotune latencymon --input <saved LatencyMon report.txt> --out <new latency.json>',
     'neurotune apps-services --input <native-snapshot.json> --out <new apps-services.json>',
-    'neurotune evidence --input <inventory.json or latency.json or frames.json or apps-services.json>',
+    'neurotune evidence --input <inventory.json or latency.json or frames.json or apps-services.json or system-evidence.json>',
     'neurotune frames --input <PresentMon.csv> --process <game.exe> --conditions <description> --out <new frames.json>',
     'neurotune frames-capframex --input <single-run CapFrameX.json> --process <game.exe> --conditions <description> --out <new frames.json>',
     'neurotune compare --baseline <before.json> [--baseline ...] --candidate <after.json> [--candidate ...]',
@@ -73,7 +74,8 @@ try {
     data = help;
   } else {
     requireInput(Object.hasOwn(commands, command), 'Unknown command. Run help for available commands.');
-    const options = Object.fromEntries(Object.entries(commands[command]).map(([name, value]) => [name, { type: 'string', ...value }]));
+    const definition = commands[command];
+    const options = Object.fromEntries(Object.entries(definition).map(([name, { multiple = false }]) => [name, { type: 'string', multiple }]));
     let parsed;
     try { parsed = parseArgs({ args, options, strict: true, allowPositionals: false, tokens: true }); }
     catch { throw new InputError('Unknown option, positional argument or missing option value. Run help.'); }
@@ -86,6 +88,7 @@ try {
     }
     for (const name of Object.keys(options)) {
       const value = values[name];
+      if (value === undefined && definition[name].optional) continue;
       requireInput(typeof value === 'string' ? value.trim().length > 0 : Array.isArray(value) && value.length > 0 && value.every(item => item.trim().length > 0), 'A required option is missing or empty. Run help.');
     }
     if (command === 'doctor') {
@@ -115,7 +118,11 @@ try {
     } else if (command === 'scan-system') {
       data = await scanSystem(values.out);
     } else if (command === 'system-findings') {
-      data = await readScan(values.input);
+      data = await readScan(values.input, values.out !== undefined);
+      if (values.out !== undefined) {
+        await writeJson(values.out, data);
+        data = { schemaVersion: 1, kind: 'system-evidence-receipt', saved: true, reportId: data.id, sharedFacts: false };
+      }
     } else if (command === 'system-compare') {
       data = compareSystemFindings(await readScan(values.before), await readScan(values.after));
     } else if (command === 'measure-latency') {
