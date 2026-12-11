@@ -21,3 +21,4 @@ Add Android phones as a second investigated device, driven from the user's Windo
 - The "Windows 11 only" statement becomes "Windows 11 host; Windows PC or Android phone target". ARCHITECTURE and ROADMAP say so; README and COMPATIBILITY still describe the Windows PC target only.
 - Safety again rests on written instructions plus the harness's permissions. That is disclosed.
 - The feature is beta until device trials (Pixel/AOSP, Samsung, Xiaomi, emulator) and eval cases exist. A fixed read-only `scan-android` collector is the next step if the trials show the agent's ad hoc reads are inconsistent.
+- [ADR 0004](0004-android-root-scope.md) records the scope of root-only actions.
