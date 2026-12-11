@@ -3,7 +3,7 @@
 # Sections that need administrator rights (driver store, BCD, boot timing, disk reliability counters) are reported as unavailable when not elevated.
 param([Parameter(Mandatory = $true)][string]$OutputPath)
 $ErrorActionPreference = 'Stop'
-$scan = [ordered]@{ schemaVersion = 1; kind = 'system-scan'; scannerVersion = '3'; generatedAtUtc = (Get-Date).ToUniversalTime().ToString('o')
+$scan = [ordered]@{ schemaVersion = 1; kind = 'system-scan'; scannerVersion = '4'; generatedAtUtc = (Get-Date).ToUniversalTime().ToString('o')
   isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
   unavailable = [ordered]@{} }
 function Clip($value, [int]$max = 256) { if ($null -eq $value) { return $null }; $s = ([string]$value).Trim(); if ($s.Length -gt $max) { $s.Substring(0, $max) } else { $s } }
@@ -11,6 +11,39 @@ function Section([string]$name, [scriptblock]$body) {
   try { $scan[$name] = & $body } catch { $scan[$name] = $null; $scan.unavailable[$name] = Clip $_.Exception.Message 200 }
 }
 function RegValue([string]$path, [string]$name) { try { (Get-ItemProperty -LiteralPath $path -Name $name -ErrorAction Stop).$name } catch { $null } }
+
+function ServiceBinaryPath([string]$command, [string]$serviceName) {
+  if ($command -notmatch '^\s*(?:"(?<quoted>[^"\r\n]+\.exe)"|(?<bare>[^\s"]+\.exe))(?:\s|$)') { return }
+  $binary = $Matches['quoted'] + $Matches['bare']
+  if ($binary -match '(?i)(?:^|\\)svchost\.exe$') {
+    # The host executable is shared. Its company is not evidence about the service DLL.
+    $binary = RegValue "HKLM:\SYSTEM\CurrentControlSet\Services\$serviceName\Parameters" 'ServiceDll'
+    if (-not $binary) { return }
+  }
+  [Environment]::ExpandEnvironmentVariables($binary)
+}
+
+function ServiceCompany([string]$binary, [hashtable]$cache) {
+  # Never resolve a relative path, UNC path, device path or alternate data stream from a service command.
+  if ($binary -notmatch '^[a-z]:\\[^:/]+\.(?:exe|dll)$') { return }
+  if ($cache.ContainsKey($binary)) { return $cache[$binary] }
+  $company = $null
+  try {
+    $fullPath = [IO.Path]::GetFullPath($binary)
+    $root = [IO.Path]::GetPathRoot($fullPath)
+    if ([IO.DriveInfo]::new($root).DriveType -eq [IO.DriveType]::Fixed) {
+      # Check from the root so a junction or symlink cannot redirect a metadata read off disk.
+      $entry = $root
+      foreach ($part in $fullPath.Substring($root.Length).Split('\')) {
+        $entry = [IO.Path]::Combine($entry, $part)
+        if ([IO.File]::GetAttributes($entry) -band [IO.FileAttributes]::ReparsePoint) { throw 'Service binary path contains a reparse point' }
+      }
+      $company = Clip ([Diagnostics.FileVersionInfo]::GetVersionInfo($fullPath).CompanyName) 128
+    }
+  } catch { }
+  $cache[$binary] = $company
+  $company
+}
 
 Section 'hardware' {
   $os = Get-CimInstance Win32_OperatingSystem
@@ -67,10 +100,14 @@ Section 'interrupts' {
 }
 
 Section 'services' {
+  $companies = @{}
   ,@(Get-CimInstance Win32_Service | ForEach-Object {
     $path = Clip $_.PathName 400
+    $company = if ($_.StartMode -eq 'Auto' -or $_.State -eq 'Running') {
+      ServiceCompany (ServiceBinaryPath $_.PathName $_.Name) $companies
+    } else { $null }
     [ordered]@{ name = Clip $_.Name 128; display = Clip $_.DisplayName; startMode = [string]$_.StartMode; state = [string]$_.State
-      delayed = [bool]$_.DelayedAutoStart; path = $path; windowsPath = [bool]($path -match '(?i)^"?[a-z]:\\windows\\') }
+      delayed = [bool]$_.DelayedAutoStart; path = $path; windowsPath = [bool]($path -match '(?i)^"?[a-z]:\\windows\\'); companyName = $company }
   })
 }
 

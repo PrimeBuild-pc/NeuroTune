@@ -14,8 +14,9 @@ const str = (value, max = 256) => (value === null || value === undefined ? null 
 const text = (value, max) => (typeof value === 'string' ? str(value, max) : null);
 // A task author is often "COMPUTER\user": keep vendor names, drop account names.
 const author = value => (/[\\@]/u.test(value ?? '') ? 'local-account' : str(value, 128));
-// Defender, Edge, Office and Gaming Services run from outside C:\Windows but are not third-party clutter.
-const MICROSOFT_PATH = /^"?[a-z]:\\(?:Program Files(?: \(x86\))?|ProgramData)\\(?:Common Files\\)?(?:Microsoft|Windows Defender|WindowsApps\\Microsoft\.)/iu;
+// Older scans used this exception for Microsoft services installed outside Windows.
+const LEGACY_MICROSOFT_PATH = /^"?[a-z]:\\(?:Program Files(?: \(x86\))?|ProgramData)\\(?:Common Files\\)?(?:Microsoft|Windows Defender|WindowsApps\\Microsoft\.)/iu;
+const MICROSOFT_COMPANY = /^(?:Microsoft(?: Corporation| Windows)?)$/iu;
 const num = value => (typeof value === 'number' && Number.isFinite(value) ? value : null);
 const cap = (items, max) => ({ count: items.length, items: items.slice(0, max), truncated: items.length > max });
 const daysSince = (iso, now) => { const t = Date.parse(iso ?? ''); return Number.isFinite(t) ? Math.floor((now - t) / 86400000) : null; };
@@ -76,9 +77,19 @@ export function systemFindings(raw, bytes, now = Date.now()) {
 
   const interrupts = list(raw.interrupts);
   const services = list(raw.services), tasks = list(raw.scheduledTasks), startup = list(raw.startup);
-  const activeOutsideWindows = services.filter(s => !s.windowsPath && (s.startMode === 'Auto' || s.state === 'Running'));
-  const thirdPartyServices = activeOutsideWindows.filter(s => !MICROSOFT_PATH.test(s.path ?? ''))
-    .map(s => ({ name: str(s.name, 128), display: str(s.display, 128), startMode: str(s.startMode, 16), state: str(s.state, 16) }));
+  const classifyByCompany = Number(raw.scannerVersion) >= 4;
+  const serviceClassification = classifyByCompany ? 'file-company' : 'install-path';
+  const activeServices = services.filter(s => s.startMode === 'Auto' || s.state === 'Running');
+  const microsoftServices = [], thirdPartyServices = [];
+  for (const service of activeServices) {
+    const company = text(service.companyName, 128)?.trim();
+    if (classifyByCompany ? !company : service.windowsPath) continue;
+    const microsoft = classifyByCompany ? MICROSOFT_COMPANY.test(company) : LEGACY_MICROSOFT_PATH.test(service.path ?? '');
+    if (microsoft) microsoftServices.push(service);
+    else thirdPartyServices.push({ name: str(service.name, 128), display: str(service.display, 128), startMode: str(service.startMode, 16), state: str(service.state, 16) });
+  }
+  // Keep the Microsoft services installed outside Windows visible within the list limit.
+  microsoftServices.sort((a, b) => Number(Boolean(a.windowsPath)) - Number(Boolean(b.windowsPath)));
   const tasksEnabled = tasks.filter(t => t.state !== 'Disabled');
   const apps = raw.apps ?? {};
   const updates = raw.updates ?? {};
@@ -235,8 +246,8 @@ export function systemFindings(raw, bytes, now = Date.now()) {
       lineBased: cap(interrupts.filter(i => !i.msiCapable).map(i => ({ name: str(i.name, 128), class: str(i.class, 64) })), 30),
       affinityOverrides: cap(interrupts.filter(i => i.affinityMask || i.policy).map(i => ({ name: str(i.name, 128), policy: num(i.policy), mask: str(i.affinityMask, 32) })), 30),
       priorityOverrides: cap(interrupts.filter(i => num(i.priority)).map(i => ({ name: str(i.name, 128), priority: num(i.priority) })), 30) },
-    services: { total: services.length, running: services.filter(s => s.state === 'Running').length, thirdPartyActive: cap(thirdPartyServices, 60),
-      microsoftActive: cap(activeOutsideWindows.filter(s => MICROSOFT_PATH.test(s.path ?? '')).map(s => str(s.name, 128)), 40),
+    services: { total: services.length, running: services.filter(s => s.state === 'Running').length, classification: serviceClassification,
+      thirdPartyActive: cap(thirdPartyServices, 60), microsoftActive: cap(microsoftServices.map(s => str(s.name, 128)), 40),
       windowsDisabled: cap(services.filter(s => s.windowsPath && s.startMode === 'Disabled').map(s => str(s.name, 128)), 60) },
     scheduledTasks: { total: tasks.length, enabled: tasksEnabled.length, enabledMicrosoft: tasksEnabled.filter(t => t.microsoft).length,
       enabledThirdParty: cap(tasksEnabled.filter(t => !t.microsoft).map(t => ({ path: str(t.path, 200), name: str(t.name, 128), author: author(t.author) })), 60) },
@@ -257,7 +268,10 @@ export function systemFindings(raw, bytes, now = Date.now()) {
     games: { installed: games.map(g => ({ store: str(g.store, 16), name: str(g.name, 128) })).slice(0, 80), supportedConfigCatalogue: supportedGames },
     limitations: ['Observations from a local, unattested scan; names and paths are untrusted text.', 'A flag means "review with the user", not "broken" or "safe to change".',
       'msiCapableButOff means the MSI Registry key was found without MSISupported=1; lineBased means the key was not found. Neither establishes hardware support or the active interrupt mode.',
-      'thirdPartyActive is chosen by install path, not publisher: vendor services installed under C:\\Windows are missing from it, and microsoftActive (Defender, Edge, Office, Gaming Services) is never a cleanup list.',
+      serviceClassification === 'file-company'
+        ? 'Active services are grouped by their binary company metadata. Missing company metadata leaves a service unclassified. Verify the publisher and dependencies before proposing a change.'
+        : 'This older scan groups active services by install path. Rescan to identify vendor services installed under the Windows directory.',
+      'Microsoft services are listed for context; keep them out of cleanup plans.',
       'Rated memory speed from WMI is often the JEDEC speed, not the kit XMP/EXPO rating.', 'Sections listed in unavailableSections were not collected (often: needs administrator rights).']
   };
 }
@@ -328,9 +342,14 @@ export function compareSystemFindings(before, after) {
   const notes = [];
   if (!(Date.parse(after.scannedAt ?? '') > Date.parse(before.scannedAt ?? ''))) notes.push('after_scan_is_not_newer_than_before_scan');
   if (before.isAdmin !== after.isAdmin) notes.push('elevation_differs_admin_only_sections_not_comparable');
+  const classificationChanged = before.services.classification !== after.services.classification;
+  if (classificationChanged) notes.push('active_service_classification_differs');
   return { schemaVersion: 1, kind: 'system-comparison',
     before: { scanSha256: before.scanSha256, scannedAt: before.scannedAt }, after: { scanSha256: after.scanSha256, scannedAt: after.scannedAt },
-    metrics: Object.fromEntries(Object.keys(b).map(k => [k, { before: b[k], after: a[k], change: b[k] === null || a[k] === null ? null : Math.round((a[k] - b[k]) * 10) / 10 }])),
+    metrics: Object.fromEntries(Object.keys(b).map(k => {
+      const comparable = b[k] !== null && a[k] !== null && !(k === 'thirdPartyServicesActive' && classificationChanged);
+      return [k, { before: b[k], after: a[k], change: comparable ? Math.round((a[k] - b[k]) * 10) / 10 : null }];
+    })),
     attentionResolved: [...bi].filter(x => !ai.has(x)), attentionNew: [...ai].filter(x => !bi.has(x)), notes,
     limitations: ['Counts and settings read from Windows, not measured performance: re-measure latency or frame times for that.',
       'latestBootSeconds is the most recent boot Windows recorded (administrator scans only); one boot is noisy.',
