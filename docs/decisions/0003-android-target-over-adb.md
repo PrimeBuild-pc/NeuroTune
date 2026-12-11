@@ -22,3 +22,4 @@ Add Android phones as a second investigated device, driven from the user's Windo
 - Safety again rests on written instructions plus the harness's permissions. That is disclosed.
 - The feature is beta until device trials (Pixel/AOSP, Samsung, Xiaomi, emulator) and eval cases exist. A fixed read-only `scan-android` collector is the next step if the trials show the agent's ad hoc reads are inconsistent.
 - [ADR 0004](0004-android-root-scope.md) records the scope of root-only actions.
+- [ADR 0005](0005-android-ui-automation.md) records the evaluation of optional Android UI automation.

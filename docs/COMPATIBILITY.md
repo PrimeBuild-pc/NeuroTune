@@ -6,6 +6,8 @@ Windows 11 is the host for both targets. NeuroTune can investigate a Windows PC 
 
 Android support is in beta. Manual checks covered an Android 15 emulator and a non-rooted Pixel 9a on Android 17; not every operation worked. Samsung, Xiaomi and the root path are untested, and the Android model evaluation cases have not been run. See the [changelog](../CHANGELOG.md) for the observed results.
 
+An Android 15 emulator trial verified the `RUN_ANY_IN_BACKGROUND` AppOps read-back and restore (`default` → `ignore` → `default` for one test app). It also confirmed that `dumpsys gfxinfo` exposes total rendered frames and janky frames for stock Settings. The trial did not verify the vendor battery UI or a performance improvement. See [issue #41](https://github.com/PrimeBuild-pc/NeuroTune/issues/41) for the outstanding checks and [ADR 0005](decisions/0005-android-ui-automation.md) for the UI automation decision.
+
 ## Historical checks for the alpha.3 source continuation
 
 This snapshot was version `0.1.0-alpha.3`, newer than the prior archive/shared installation. Model results are historical; these checks did not run the revised eleven-case suite in `evals/`.
