@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.0-beta.5 — 2026-12-11
+
+### Documentation
+
+- Android keeps ADB for reads, reversible changes and verification. The guide asks users to verify settings that are visible only in vendor menus. It also explains how to record, verify and restore the original mode when limiting an app in the background (#45, #56).
+
+### Verification
+
+- On an Android 15 emulator, verified repeatable package inventory, launcher identification, stock Settings frame statistics and an app background restriction that could be applied and restored. Artemis was evaluated from its upstream source (#41, #56).
+
 ## 0.6.0-beta.4 — 2026-12-11
 
 ### Fixed
