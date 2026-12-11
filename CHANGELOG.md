@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.0-beta.4 — 2026-12-11
+
+### Fixed
+
+- Windows service classification uses the company name recorded in the service binary. This lets scans identify third-party services installed under `C:\Windows`, including in the DriverStore. Services without readable company metadata stay unclassified. Older scans remain readable (#10, #53).
+
+### Documentation
+
+- The Android guide keeps bootloader unlocking, relocking, rooting, and flashing outside NeuroTune. Supported root-only actions require an already-rooted device, opt-in and confirmation (#43, #54).
+
 ## 0.6.0-beta.3 — 2026-12-11
 
 ### Added

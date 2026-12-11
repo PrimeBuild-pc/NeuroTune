@@ -41,7 +41,7 @@ async function readScan(file, withEvidence = false) {
   return withEvidence ? sealSystemFindings(raw, findings) : findings;
 }
 const help = {
-  name: 'neurotune', version: '0.6.0-beta.3', schemaVersion: 1,
+  name: 'neurotune', version: '0.6.0-beta.4', schemaVersion: 1,
   usage: [
     'neurotune doctor',
     'neurotune goals',
