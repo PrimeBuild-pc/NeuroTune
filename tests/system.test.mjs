@@ -11,6 +11,7 @@ import { seal, sha256 } from '../skills/neurotune/scripts/io.mjs';
 import { compareSystemFindings, sealSystemFindings, systemFindings } from '../skills/neurotune/scripts/system.mjs';
 
 const cli = fileURLToPath(new URL('../skills/neurotune/scripts/cli.mjs', import.meta.url));
+const collector = fileURLToPath(new URL('../skills/neurotune/scripts/Collect-System.ps1', import.meta.url));
 const NOW = Date.parse('2026-11-03T12:00:00Z');
 const dev = (id, name, cls, parent, extra = {}) => ({ id, name, class: cls, status: 'OK', present: true, problem: 0, parent, service: null, inf: null, driverVersion: null, driverProvider: 'Microsoft', driverDate: null, ...extra });
 
@@ -105,6 +106,69 @@ test('system findings flag what to review and keep defaults quiet', () => {
   assert.deepEqual(f.audio.outputsActive, ['Speakers', 'Monitor audio']); assert.equal(f.audio.inactive, 1);
   assert.deepEqual(f.games.supportedConfigCatalogue, ['fortnite']);
   assert.ok(JSON.stringify(f).length < JSON.stringify(raw).length * 2);
+});
+
+test('active service company metadata includes Windows vendors and leaves unknown files unclassified', () => {
+  const legacy = scan();
+  const raw = { ...legacy, scannerVersion: '4', services: legacy.services.map(service => ({ ...service })) };
+  const [updater, defender, spooler] = raw.services;
+  updater.companyName = 'Synthetic Vendor';
+  defender.companyName = 'Microsoft Corporation';
+  spooler.companyName = 'Microsoft Windows';
+  raw.services.push(
+    { ...updater, name: 'DisplayContainer', path: 'C:\\Windows\\System32\\DriverStore\\Vendor\\container.exe', windowsPath: true, companyName: 'Synthetic Video' },
+    { ...updater, name: 'VendorNearMicrosoft', path: 'C:\\Program Files\\Microsoft Example\\vendor.exe', companyName: 'Microsoft Example' },
+    { ...updater, name: 'MissingCompany', companyName: null },
+    { ...updater, name: 'BlankCompany', companyName: '  ' },
+    { ...updater, name: 'StoppedVendor', startMode: 'Manual', state: 'Stopped' }
+  );
+  const findings = systemFindings(raw, Buffer.from(JSON.stringify(raw)), NOW);
+  assert.equal(findings.services.classification, 'file-company');
+  assert.deepEqual(findings.services.thirdPartyActive.items.map(s => s.name), ['VendorUpdater', 'DisplayContainer', 'VendorNearMicrosoft']);
+  assert.deepEqual(findings.services.microsoftActive.items, ['WinDefend', 'Spooler']);
+  const report = sealSystemFindings(raw, findings);
+  assert.ok(report.facts.activeThirdPartyServices.some(s => s.name === 'DisplayContainer'));
+  assert.doesNotMatch(JSON.stringify(report), /DriverStore|Synthetic Video/u);
+
+  const comparison = compareSystemFindings(systemFindings(legacy, Buffer.from(JSON.stringify(legacy)), NOW), findings);
+  assert.deepEqual(comparison.metrics.thirdPartyServicesActive, { before: 1, after: 3, change: null });
+  assert.ok(comparison.notes.includes('active_service_classification_differs'));
+});
+
+test('Windows service company lookup reads local file metadata without opening command arguments', { skip: process.platform !== 'win32' }, () => {
+  const script = String.raw`
+$ErrorActionPreference = 'Stop'
+$parseErrors = $null
+$ast = [System.Management.Automation.Language.Parser]::ParseFile($env:NEUROTUNE_TEST_COLLECTOR, [ref]$null, [ref]$parseErrors)
+if ($parseErrors) { throw ($parseErrors -join "; ") }
+foreach ($name in 'Clip', 'ServiceBinaryPath', 'ServiceCompany') {
+  $definition = $ast.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $false)
+  . ([scriptblock]::Create($definition.Extent.Text))
+}
+function RegValue($path, $name) {
+  if ($path -eq 'HKLM:\SYSTEM\CurrentControlSet\Services\VendorService\Parameters' -and $name -eq 'ServiceDll') {
+    '%SystemRoot%\System32\kernel32.dll'
+  }
+}
+$cache = @{}
+$quoted = ServiceBinaryPath '"C:\Program Files\Vendor\service.exe" --flag "anything.exe"' VendorService
+if ($quoted -ne 'C:\Program Files\Vendor\service.exe') { throw 'Quoted service command was parsed incorrectly' }
+if (ServiceBinaryPath 'C:\Program Files\Vendor\service.exe --flag' VendorService) { throw 'An ambiguous command was resolved' }
+$exe = ServiceBinaryPath '%SystemRoot%\System32\svchost.exe -k LocalService' VendorService
+if ($exe -ne "$env:SystemRoot\System32\kernel32.dll") { throw 'The service DLL was not selected' }
+if (ServiceBinaryPath '%SystemRoot%\System32\svchost.exe -k LocalService' MissingDll) { throw 'A shared host was treated as the service binary' }
+if (ServiceCompany '\\files.invalid\share\binary.exe' $cache) { throw 'A network path was resolved' }
+if (ServiceCompany 'C:\binary.exe:stream.dll' $cache) { throw 'An alternate data stream was resolved' }
+if ($cache.Count -ne 0) { throw 'An unsupported path was queried' }
+if ((ServiceCompany $exe $cache) -ne 'Microsoft Corporation') { throw 'The local DLL company could not be read' }
+if ($cache.Count -ne 1 -or (ServiceCompany ($exe.ToLowerInvariant()) $cache) -ne 'Microsoft Corporation') { throw 'The company lookup was not cached' }
+`;
+  const encoded = Buffer.from(script, 'utf16le').toString('base64');
+  const result = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded], {
+    env: { ...process.env, NEUROTUNE_TEST_COLLECTOR: collector }, encoding: 'utf8', timeout: 15_000
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
 });
 
 test('system findings bound scan settings and discard unknown keys and invalid types', () => {
