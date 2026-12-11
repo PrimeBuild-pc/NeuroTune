@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.6.0-beta.3 — 2026-12-11
+
+### Added
+
+- `system-findings --out` saves a sealed findings record that assessments and change proposals can cite. The record distinguishes complete and partial scan coverage (#8, #51).
+
+### Documentation
+
+- The README and compatibility guide distinguish the Windows 11 host from the Android target connected over ADB and list the Android scenarios tested so far (#42, #44, Max Friedman).
+
+### Verification
+
+- Validated LatencyMon import with two English-language exports from Windows 11 (#13).
+
 ## 0.6.0-beta.2 — 2026-12-10
 
 ### Added
