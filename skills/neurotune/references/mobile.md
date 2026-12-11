@@ -90,12 +90,12 @@ Verify afterwards by re-reading `pm list packages` and the settings, then ask th
 
 ## 6. Root path (B): prerequisites, risks, steps
 
-### Offering root
+### Eligibility for root-only actions
 
-If the phone has no root and the user wants something only root does (removing system apps for good, blocking single components, hosts-level blocking), ask once per session, in plain words, with Yes / No / Not sure: "Do you want to enable root access? It would allow removing system apps and blocking background components. It also means the costs listed below, first of all this: unlocking a locked bootloader erases all data on the phone, so root is best done on a freshly reset phone, not on one you use every day. NeuroTune does not unlock the bootloader or flash for you; I will give you the official steps." No means stay on path A and do not ask again. Say clearly that root itself does not erase anything, but the unlock that comes before it does on most phones (a phone whose bootloader is already unlocked does not need it). If the user's phone is their main phone, recommend staying on path A or doing root later on a spare or reset phone, and offer to continue on path A. Before asking, say what path A already does for apps the user does not use: `pm disable-user` hides and stops system apps without root; root adds real removal, freed storage and component-level blocking.
+If the phone has no root, explain which requested action requires it and continue on path A. When disabling an app for the current user meets the goal, offer that reversible option. If the user asks about enabling root, explain that unlocking a locked bootloader wipes user data and can affect app compatibility. Bootloader changes, rooting and flashing are outside the workflow.
 
 
-Offer it only if section 2 found root, or the user says they have rooted and wants more. Show this disclosure first and get an explicit yes:
+Offer root-only actions after the user opts in and the check in section 2 confirms root. Show the disclosure below and get an explicit yes before planning any root-only action.
 
 - **Prerequisites the user must already have met:** unlocked bootloader (which wiped the phone), a working root solution, a full backup of photos, chats and 2FA seeds, a copy of the stock boot/firmware image for this exact build number, and a way to reach recovery.
 - **Risks, in plain words:** a wrong removal can cause a boot loop; banking and wallet apps may stop working (Play Integrity); OTA updates may fail; on Samsung the Knox warranty bit cannot be restored; vendor apps that pair with hardware (camera, fingerprint, charging) can break.
