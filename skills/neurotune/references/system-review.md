@@ -43,6 +43,8 @@ The data is for you; the user gets your explanation. Turn each number into what 
 
 ## 3. Classify every candidate
 
+For specific background tasks, services, virtual adapters or startup behavior, use the [Windows background activity checks](apps-services.md#review-windows-background-activity) before assigning a risk level.
+
 - **Safe:** well-documented, non-essential, and the user confirmed they do not use it (or it is a privacy or background default with no user-visible loss).
 - **Moderate:** may matter to some users or setups. Ask in plain words before including it.
 - **Critical:** tied to boot, storage, display, input, networking in use, security, Windows servicing, anti-cheat or a shared runtime, or its role here is unclear. Do not propose it. If the user insists, explain the concrete risk and require a separate confirmation for that exact item.
