@@ -22,13 +22,81 @@
 
 NeuroTune is an [Agent Skill](https://www.anthropic.com/news/agent-skills) for Windows gaming stutter and performance investigations, with Android phones as a second investigation target in beta. The harness runs on Windows 11 for both targets. NeuroTune runs inside your existing AI coding harness (Claude Code, Pi, OpenCode, Codex, or anything that can load a skill and run local commands) instead of being its own app. The harness supplies the model, the conversation and the permissions; NeuroTune supplies a small, deterministic local CLI for inventory, frame-time analysis and evidence-linked tuning plans.
 
-**Nothing changes until you confirm.** NeuroTune investigates, cites evidence for every claim and shows a plan with risks and how far each step can be undone. You approve all, pick steps or say no. For each confirmed step the agent first saves the original state in a local session folder, then applies it with your harness's own tools, checks the result and tells you how to undo it. The bundled CLI itself never writes to the system.
+**Nothing changes until you confirm.** NeuroTune investigates, cites evidence for every claim and shows a plan with the risk of each step and how far it can be undone: fully, partially or not at all. The bundled CLI itself never writes to the system; the changes you approve are made by your harness's agent.
 
 > [!WARNING]
 > **Beta, use at your own risk.** With your confirmation the agent changes Windows settings, services, startup items, game configs, apps, drivers, devices, interrupt (MSI/affinity) and network adapter settings. AI models make mistakes. Backups make most changes reversible, but a removed app may lose its data and a driver or interrupt change can leave a PC without display or network, or unable to start. Try it first on a machine you can restore, read each step before approving it, and keep the session folder it tells you about until you are happy. This is free software with no warranty (MIT).
 
+## A tuning session at a glance
+
+These diagrams show the procedure the skill tells the agent to follow ([`SKILL.md`](skills/neurotune/SKILL.md), [`apply.md`](skills/neurotune/references/apply.md)). They are instructions to a model, not something the CLI or a sandbox enforces.
+
+```mermaid
+flowchart TD
+    A["Your goal, plus consent to a read-only analysis"] --> B["Inventory and analysis"]
+    B --> C["Evidence-linked plan<br/>risk, restart need, undo full / partial / none"]
+    C --> D{"Your reply"}
+    D -- "edit or revise" --> C
+    D -- "stop" --> N["Nothing changed"]
+    D -- "approve all or chosen steps" --> E["Session folder and journal<br/>restore point offered"]
+    E --> F["Next step: record the original state<br/>and how to restore it"]
+    F --> G{"Backup saved and checked,<br/>or disclosed as impossible?"}
+    G -- "no, saving failed" --> S["Step not applied"]
+    G -- "yes" --> H["Apply one explicit command"]
+    H --> I{"Read back"}
+    I -- "matches" --> V["Marked verified"]
+    I -- "refused, target unchanged" --> S
+    I -- "anything else" --> X["Stop remaining steps<br/>offer to restore that step"]
+    V -- "more steps" --> F
+    S -- "more independent steps" --> F
+    V -- "done" --> R["report.md<br/>you restart if needed"]
+    S -- "done" --> R
+    X --> R
+    R --> K["After restart, scan and compare"]
+    K -. "on request" .-> U["Undo the steps you confirm,<br/>in reverse order, then read back"]
+```
+
+- **Undo is not guaranteed.** Registry values, service start types, settings and config files restore exactly; removed apps and drivers may not come back with their data. Undo leaves alone anything changed since by something else, unless you ask. A driver or interrupt change can leave a PC unable to show a display, reach the network or start, which may make the restore itself hard.
+- **A restore point** is offered before the first change and is required before driver, MSI/affinity and boot-configuration steps. It is an extra safety net, not a replacement for the per-step backup.
+- **Verified** means read back in that session; a change counts as applied only when the after-restart check shows it.
+- Firmware/BIOS settings are a separate checklist that you apply yourself.
+- Android phones follow the same consent, backup and read-back rules over ADB ([`mobile.md`](skills/neurotune/references/mobile.md)); there is no restore point, and a removed user-installed app cannot be restored from the phone itself.
+
+### Session states
+
+```mermaid
+stateDiagram-v2
+    state "Analyzing (read-only)" as Analyzing
+    state "Awaiting your confirmation" as Awaiting
+    state "Applying and reading back" as Applying
+    state "Stopped on unexpected result" as Stopped
+    state "After-restart check" as Checked
+    state "Undo (full, partial or none per step)" as Undo
+
+    [*] --> Analyzing : you consent
+    Analyzing --> Planning
+    Planning --> Awaiting : plan shown
+    Awaiting --> Planning : you revise it
+    Awaiting --> [*] : you decline, nothing changed
+    Awaiting --> Applying : you approve
+    Applying --> Reported : confirmed steps handled
+    Applying --> Stopped : read-back is wrong
+    Applying --> Interrupted : session cut off
+    Stopped --> Reported
+    Stopped --> Undo : you accept the restore
+    Interrupted --> Awaiting : real state re-checked, asks again
+    Interrupted --> Undo : you choose to restore
+    Reported --> Checked : after restart
+    Reported --> Undo : you ask and confirm
+    Checked --> Undo : you ask and confirm
+    Reported --> [*]
+    Checked --> [*]
+    Undo --> [*] : result reported
+```
+
 ## Contents
 
+- [A tuning session at a glance](#a-tuning-session-at-a-glance)
 - [Why](#why)
 - [How it works](#how-it-works)
 - [Does it help?](#does-it-help)
@@ -52,8 +120,8 @@ Most frontier models already roughly follow a sane investigation flow on their o
 2. **Full analysis** — a read-only scan of the whole system: hardware and firmware, every device in Device Manager (including disabled and disconnected ones), drivers and the driver store, driver latency (DPC/ISR per driver and per CPU, like LatencyMon, with a built-in Windows kernel trace or an imported LatencyMon report), MSI mode and interrupt affinity, USB chains of your mouse and keyboard, services, scheduled tasks, startup apps, installed apps, Windows Update, privacy and background activity, gaming settings, leftovers of risky "optimizer" tweaks, network adapters, audio devices, installed games and their configs. Frame-time captures are analyzed too, if you have one.
 3. **Connect the dots** — findings are linked, not just listed: a slow driver → its device → its interrupt mode and CPU → what shares that CPU or USB controller. You get a short audit: serious problems first.
 4. **Ask and plan** — interactive questions only about what it cannot know (which apps and devices you use, which startup items and audio devices to keep, whether to touch game configs). Then three presets built from *your* findings — Conservative, Balanced, Maximum — shown as one numbered list you approve as is or edit by number ("remove 4 and 9").
-5. **Apply and report** — the original state of each item is saved first, then changed with your harness's own tools and checked. A `report.md` with before/after and how to undo stays in the session folder. It tells you when to restart; it never restarts by itself.
-6. **After the restart** — if something is wrong, ask NeuroTune: it restores everything, a single step, or fixes the specific problem.
+5. **Apply and report** — only the steps you approved, one at a time, with your harness's own tools. A `report.md` with before/after and how to undo stays in the session folder. It tells you when to restart; it never restarts by itself.
+6. **After the restart** — if something is wrong, ask NeuroTune to restore everything, a single step (as far as that step allows), or fix the specific problem.
 
 Full workflow detail lives in [`skills/neurotune/SKILL.md`](skills/neurotune/SKILL.md).
 
